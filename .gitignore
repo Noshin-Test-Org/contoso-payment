@@ -1,0 +1,82 @@
+# macOS
+.DS_Store
+.AppleDouble
+.LSOverride
+
+# Editor/IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*.swn
+.history/
+*.iml
+
+# Cursor/VS Code AI
+.cursor/
+
+# Logs
+*.log
+
+# Env files (secrets)
+.env
+.env.*
+
+# Terraform
+.terraform/
+*.tfstate
+*.tfstate.*
+crash.log
+crash.*.log
+*.tfvars
+*.auto.tfvars
+override.tf
+override.tf.json
+*_override.tf
+*_override.tf.json
+# Leave the lock file tracked for dependency integrity
+# .terraform.lock.hcl (do NOT ignore)
+
+# Terraform plan files
+*.tfplan
+
+# Helm
+chart.lock
+charts/*.tgz
+
+# Kubernetes
+kubeconfig
+kubeconfig.*
+
+# Go build/cache
+*.exe
+*.exe~
+*.dll
+*.so
+*.dylib
+*.test
+*.out
+coverage*.out
+
+# Project build artifacts
+/out/
+/bin/
+/dist/
+/build/
+
+# Docker
+*.tar
+
+# Node (in case of tooling)
+node_modules/
+
+# Python virtualenvs (in case of tooling)
+.venv/
+venv/
+
+# direnv
+.envrc
+.direnv/
+
+# JetBrains Fleet
+.fleet/
