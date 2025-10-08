@@ -1,0 +1,130 @@
+# Main resource definitions for RCA E2E Application (Staging Environment)
+
+# GKE Cluster Module
+module "gke_cluster" {
+  count  = var.enable_k8s ? 1 : 0
+  source = "../../modules/gke-cluster"
+
+  project_id   = var.project_id
+  cluster_name = local.cluster_name
+  zone         = var.zone
+
+  gke_config = var.gke_config
+
+  # Security settings for staging environment
+  enable_binary_authorization = false
+  maintenance_start_time      = "03:00"
+
+  labels = local.common_labels
+}
+
+# Cloud SQL Module  
+module "cloud_sql" {
+  source = "../../modules/cloud-sql"
+
+  instance_name = local.database_instance_name
+  region        = var.region
+
+  db_config = var.db_config
+
+  database_name = local.database_name
+  database_user = local.database_user
+
+  # Staging environment allows non-SSL connections
+  require_ssl = false
+
+  labels = local.common_labels
+}
+
+# IAM Module
+module "iam" {
+  count  = var.enable_k8s ? 1 : 0
+  source = "../../modules/iam"
+
+  project_id                      = var.project_id
+  app_name                        = var.app_name
+  service_account_name            = local.service_account_name
+  kubernetes_service_account_name = local.service_account_name
+  namespace                       = var.app_name
+  enable_k8s                      = var.enable_k8s
+
+  labels = local.common_labels
+}
+
+# Storage Module
+module "storage" {
+  count  = var.enable_storage ? 1 : 0
+  source = "../../modules/storage"
+
+  bucket_name           = local.bucket_name
+  location              = var.region
+  project_id            = var.project_id
+  app_name              = var.app_name
+  environment           = var.environment
+  service_account_email = module.iam[0].service_account_email
+
+  storage_config = var.storage_config
+  labels         = local.common_labels
+}
+
+# Application Module
+module "application" {
+  count  = var.enable_k8s ? 1 : 0
+  source = "../../modules/application"
+
+  app_name             = "${local.name_prefix}-app"
+  namespace            = var.app_name
+  app_image            = var.app_image
+  service_name         = "${local.name_prefix}-app"
+  service_account_name = module.iam[0].kubernetes_service_account_name
+  replicas             = 1
+  enable_k8s           = var.enable_k8s
+
+  # Database environment - using generated values from Cloud SQL module
+  db_env = {
+    host            = "127.0.0.1"
+    port            = "5432"
+    user            = module.cloud_sql.database_user
+    password        = module.cloud_sql.database_password
+    database        = module.cloud_sql.database_name
+    sslmode         = "disable"
+    connection_name = module.cloud_sql.connection_name
+  }
+
+  # GCS environment - using actual bucket name from storage module
+  gcs_env = {
+    bucket_name     = var.enable_storage ? module.storage[0].bucket_name : ""
+    bucket_location = var.region
+    project_id      = var.project_id
+  }
+
+  labels = local.common_labels
+
+  depends_on = [
+    module.gke_cluster,
+    module.iam,
+    module.storage
+  ]
+}
+
+# Monitoring Module
+module "monitoring" {
+  count  = var.enable_k8s && var.enable_monitoring ? 1 : 0
+  source = "../../modules/monitoring"
+
+  app_name         = var.app_name
+  app_namespace    = var.app_name
+  app_service_name = "${local.name_prefix}-app"
+
+  grafana_admin_password    = "prom-operator"
+  prometheus_retention      = "15d"
+  prometheus_storage_size   = "8Gi"
+  pagerduty_integration_key = var.pagerduty_integration_key
+
+  labels = local.common_labels
+
+  depends_on = [
+    module.gke_cluster,
+    module.application
+  ]
+}

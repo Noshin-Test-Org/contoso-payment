@@ -1,0 +1,142 @@
+# Core Configuration Variables
+
+variable "project_id" {
+  type        = string
+  description = "GCP Project ID"
+  validation {
+    condition     = can(regex("^[a-z][a-z0-9-]{4,28}[a-z0-9]$", var.project_id))
+    error_message = "Project ID must be 6-30 characters, start with lowercase letter, and contain only lowercase letters, numbers, and hyphens."
+  }
+}
+
+variable "environment" {
+  type        = string
+  description = "Environment name"
+  default     = "staging"
+  validation {
+    condition     = contains(["dev", "staging", "prod"], var.environment)
+    error_message = "Environment must be one of: dev, staging, prod."
+  }
+}
+
+variable "app_name" {
+  type        = string
+  description = "Application name"
+  default     = "rca-e2e"
+  validation {
+    condition     = can(regex("^[a-z][a-z0-9-]*[a-z0-9]$", var.app_name))
+    error_message = "App name must start with lowercase letter and contain only lowercase letters, numbers, and hyphens."
+  }
+}
+
+variable "region" {
+  type        = string
+  description = "GCP region"
+  default     = "us-central1"
+  validation {
+    condition     = can(regex("^[a-z]+-[a-z]+[0-9]$", var.region))
+    error_message = "Region must be a valid GCP region format (e.g., us-central1)."
+  }
+}
+
+variable "zone" {
+  type        = string
+  description = "GCP zone"
+  default     = "us-central1-a"
+  validation {
+    condition     = can(regex("^[a-z]+-[a-z]+[0-9]-[a-z]$", var.zone))
+    error_message = "Zone must be a valid GCP zone format (e.g., us-central1-a)."
+  }
+}
+
+variable "app_image" {
+  type        = string
+  description = "Container image for the application"
+  validation {
+    condition     = can(regex("^[a-z0-9.-]+/[a-z0-9._/-]+:[a-z0-9._-]+$", var.app_image))
+    error_message = "App image must be a valid container image reference with registry, repository, and tag."
+  }
+}
+
+# Team and Cost Configuration
+
+variable "team" {
+  type        = string
+  description = "Team responsible for the resources"
+  default     = "autorca"
+}
+
+variable "cost_center" {
+  type        = string
+  description = "Cost center for billing"
+  default     = "engineering"
+}
+
+# Feature Flags
+
+variable "enable_k8s" {
+  type        = bool
+  description = "Enable Kubernetes resources"
+  default     = true
+}
+
+variable "enable_storage" {
+  type        = bool
+  description = "Enable storage resources"
+  default     = true
+}
+
+variable "enable_monitoring" {
+  type        = bool
+  description = "Enable monitoring stack (Prometheus, Grafana, AlertManager)"
+  default     = true
+}
+
+variable "pagerduty_integration_key" {
+  type        = string
+  description = "PagerDuty integration key for AlertManager webhooks"
+  default     = ""
+  sensitive   = true
+}
+
+# Infrastructure Configuration
+
+variable "gke_config" {
+  type = object({
+    node_count     = number
+    min_node_count = number
+    max_node_count = number
+    machine_type   = string
+    disk_size_gb   = number
+    preemptible    = bool
+    auto_upgrade   = bool
+    auto_repair    = bool
+  })
+  description = "GKE cluster configuration"
+}
+
+variable "db_config" {
+  type = object({
+    tier                = string
+    database_version    = string
+    backup_enabled      = bool
+    availability_type   = string
+    deletion_protection = bool
+    authorized_networks = list(object({
+      name  = string
+      value = string
+    }))
+  })
+  description = "Cloud SQL database configuration"
+}
+
+variable "storage_config" {
+  type = object({
+    storage_class               = optional(string, "STANDARD")
+    versioning_enabled          = optional(bool, true)
+    lifecycle_age_days          = optional(number, 30)
+    public_access_prevention    = optional(string, "enforced")
+    uniform_bucket_level_access = optional(bool, true)
+  })
+  description = "GCS bucket configuration"
+}
