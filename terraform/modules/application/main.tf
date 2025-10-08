@@ -1,47 +1,75 @@
+# Application Kubernetes Resources Module
+terraform {
+  required_providers {
+    kubernetes = {
+      source  = "hashicorp/kubernetes"
+      version = "~> 2.29"
+    }
+  }
+}
+
+# Namespace
+resource "kubernetes_namespace" "app" {
+  count = var.enable_k8s ? 1 : 0
+  metadata { 
+    name = var.namespace
+    labels = var.labels
+  }
+}
+
+# ConfigMap for application environment variables
 resource "kubernetes_config_map" "app_env" {
   count = var.enable_k8s ? 1 : 0
   metadata {
     name      = "app-config"
-    namespace = var.k8s_namespace
+    namespace = var.namespace
+    labels    = var.labels
   }
   data = {
-    SERVICE_NAME = "rca-e2e-app"
+    SERVICE_NAME = var.service_name
   }
 }
 
+# Application deployment with exact current configuration
 resource "kubernetes_deployment" "app" {
   count = var.enable_k8s ? 1 : 0
   metadata {
-    name      = "rca-e2e-app"
-    namespace = var.k8s_namespace
-    labels = {
-      app = "rca-e2e-app"
-    }
+    name      = var.app_name
+    namespace = var.namespace
+    labels = merge(var.labels, {
+      app = var.app_name
+    })
   }
   spec {
-    replicas = 1
-    selector { match_labels = { app = "rca-e2e-app" } }
+    replicas = var.replicas
+    selector { 
+      match_labels = { app = var.app_name } 
+    }
     template {
       metadata {
-        labels = { app = "rca-e2e-app" }
+        labels = merge(var.labels, { app = var.app_name })
       }
       spec {
-        service_account_name = kubernetes_service_account.app_ksa[0].metadata[0].name
+        service_account_name = var.service_account_name
 
         container {
           name              = "app"
           image             = var.app_image
           image_pull_policy = "IfNotPresent"
+          
           port {
             name           = "http"
             container_port = 8080
           }
 
+          # Environment variables from ConfigMap
           env_from {
             config_map_ref {
               name = kubernetes_config_map.app_env[0].metadata[0].name
             }
           }
+          
+          # Pod field references
           env {
             name = "POD_NAME"
             value_from {
@@ -55,61 +83,51 @@ resource "kubernetes_deployment" "app" {
             }
           }
 
+          # Database environment variables (matching current k8s_app.tf)
           env {
-            name = "DB_HOST"
-            value_from {
-              secret_key_ref {
-                name = kubernetes_secret.db[0].metadata[0].name
-                key  = "DB_HOST"
-              }
-            }
+            name  = "DB_HOST"
+            value = var.db_env.host
           }
           env {
-            name = "DB_PORT"
-            value_from {
-              secret_key_ref {
-                name = kubernetes_secret.db[0].metadata[0].name
-                key  = "DB_PORT"
-              }
-            }
+            name  = "DB_PORT"
+            value = var.db_env.port
           }
           env {
-            name = "DB_USER"
-            value_from {
-              secret_key_ref {
-                name = kubernetes_secret.db[0].metadata[0].name
-                key  = "DB_USER"
-              }
-            }
+            name  = "DB_USER"
+            value = var.db_env.user
           }
           env {
-            name = "DB_PASSWORD"
-            value_from {
-              secret_key_ref {
-                name = kubernetes_secret.db[0].metadata[0].name
-                key  = "DB_PASSWORD"
-              }
-            }
+            name  = "DB_PASSWORD"
+            value = var.db_env.password
           }
           env {
-            name = "DB_NAME"
-            value_from {
-              secret_key_ref {
-                name = kubernetes_secret.db[0].metadata[0].name
-                key  = "DB_NAME"
-              }
-            }
+            name  = "DB_NAME"
+            value = var.db_env.database
           }
           env {
-            name = "DB_SSLMODE"
-            value_from {
-              secret_key_ref {
-                name = kubernetes_secret.db[0].metadata[0].name
-                key  = "DB_SSLMODE"
-              }
-            }
+            name  = "DB_SSLMODE"
+            value = var.db_env.sslmode
+          }
+          env {
+            name  = "CLOUD_SQL_CONNECTION"
+            value = var.db_env.connection_name
+          }
+          
+          # GCS environment variables
+          env {
+            name  = "GCS_BUCKET_NAME"
+            value = var.gcs_env.bucket_name
+          }
+          env {
+            name  = "GCS_BUCKET_LOCATION"
+            value = var.gcs_env.bucket_location
+          }
+          env {
+            name  = "GCS_PROJECT_ID"
+            value = var.gcs_env.project_id
           }
 
+          # Health checks (matching current configuration)
           liveness_probe {
             http_get {
               path = "/healthz"
@@ -126,13 +144,15 @@ resource "kubernetes_deployment" "app" {
             initial_delay_seconds = 5
             period_seconds        = 10
           }
+          
+          # Resource limits (matching current configuration)
           resources {
             limits   = { cpu = "200m", memory = "256Mi" }
             requests = { cpu = "50m", memory = "96Mi" }
           }
         }
 
-        # Cloud SQL Auth Proxy sidecar
+        # Cloud SQL Auth Proxy sidecar (matching current configuration)
         container {
           name  = "cloud-sql-proxy"
           image = "gcr.io/cloud-sql-connectors/cloud-sql-proxy:2.8.0"
@@ -140,8 +160,7 @@ resource "kubernetes_deployment" "app" {
             "--private-ip=false",
             "--structured-logs",
             "--port=5432",
-            "--verbose",
-            google_sql_database_instance.pg.connection_name,
+            var.db_env.connection_name,
           ]
           security_context {
             run_as_non_root = true
@@ -158,17 +177,18 @@ resource "kubernetes_deployment" "app" {
   wait_for_rollout = false
 }
 
+# Service
 resource "kubernetes_service" "app" {
   count = var.enable_k8s ? 1 : 0
   metadata {
-    name      = "rca-e2e-app"
-    namespace = var.k8s_namespace
-    labels = {
-      app = "rca-e2e-app"
-    }
+    name      = var.app_name
+    namespace = var.namespace
+    labels = merge(var.labels, {
+      app = var.app_name
+    })
   }
   spec {
-    selector = { app = "rca-e2e-app" }
+    selector = { app = var.app_name }
     port {
       name        = "http"
       port        = 80
