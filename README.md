@@ -1,52 +1,53 @@
-# RCA E2E Minimal App on GKE with Cloud SQL, Prometheus, and Elasticsearch
+# RCA E2E Infrastructure
 
-## Prerequisites
-- gcloud CLI authenticated and project set: `gcloud config set project <PROJECT_ID>`
-- Terraform >= 1.6
-- Docker
+## Usage
 
-## Build and Push Image to Artifact Registry
+### Prerequisites
+- Terraform >= 1.5.0
+- gcloud CLI configured
+
+### Deploy
 ```bash
-export PROJECT_ID=ordinal-gear-425404-f7
-export REGION=us-central1
-# Create repo via Terraform (recommended) or once-off:
-# gcloud artifacts repositories create rca-e2e --repository-format=docker --location=$REGION
+# 1. Configure terraform
+cd terraform/environments/staging
 
-# Configure Docker to auth with Artifact Registry
-gcloud auth configure-docker $REGION-docker.pkg.dev
+# Update the config variables with staging values
+cp terraform.tfvars.example terraform.tfvars
 
-# Tag, build, push
-export IMAGE_TAG=$(date +%Y%m%d-%H%M%S)
-export IMAGE_URI="$REGION-docker.pkg.dev/$PROJECT_ID/rca-e2e/rca-e2e-app:$IMAGE_TAG"
-docker build -t "$IMAGE_URI" -f app/Dockerfile .
-docker push "$IMAGE_URI"
-```cd terraform
-
-## Terraform Deploy
-```bash
-cd terraform
-terraform init
-terraform apply \
-  -var project_id=$PROJECT_ID \
-  -var app_image="$IMAGE_URI" \
-  -var es_endpoint="https://search-minimal-elasticsearch-fzmawjat3465f2prxmb3ueic4q.us-east-1.es.amazonaws.com" \
-  -var es_username="admin" \
-  -var es_password="Elastic@Dem0"
+# 2. Deploy
+terraform init -upgrade
+terraform apply
 ```
 
-## Test and Simulate
+### Access Application
 ```bash
-# Get kubeconfig
-gcloud container clusters get-credentials rca-e2e-cluster --zone us-central1-a
-kubectl -n rca-e2e port-forward svc/rca-e2e-app 8080:80 &
+# Get cluster credentials
+gcloud container clusters get-credentials rca-e2e-staging-cluster --zone=us-central1-a
 
-curl -s localhost:8080/metrics | grep -E "^db_"
-curl -X POST localhost:8080/simulate/db-config-error
-curl -X POST localhost:8080/simulate/db-down
+# Check status
+kubectl get pods -n rca-e2e
+
+# Port forward to application
+kubectl port-forward -n rca-e2e svc/rca-e2e-staging-app 8080:80
 ```
 
-## Cleanup
+### Access Monitoring UIs
 ```bash
-cd terraform
-terraform destroy -var project_id=$PROJECT_ID -var app_image="$IMAGE_URI"
+# Grafana Dashboard (admin/prom-operator)
+kubectl port-forward -n monitoring svc/prometheus-stack-grafana 3000:80
+
+# Prometheus Metrics & Targets
+kubectl port-forward -n monitoring svc/prometheus-stack-kube-prom-prometheus 9090:9090
+
+# AlertManager
+kubectl port-forward -n monitoring svc/prometheus-stack-kube-prom-alertmanager 9093:9093
+```
+
+## Configuration Variables
+
+Check the `terraform.tfvars.example` file.
+
+### Cleanup
+```bash
+terraform destroy
 ```

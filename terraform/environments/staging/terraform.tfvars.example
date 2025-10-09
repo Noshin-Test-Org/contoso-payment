@@ -1,0 +1,66 @@
+# Development Environment Configuration
+
+# Core Configuration
+project_id  = "ordinal-gear-425404-f7"
+environment = "staging"
+app_name    = "rca-e2e"
+region      = "us-central1"
+zone        = "us-central1-a"
+
+# Team and Cost Information
+team        = "autoRCA"
+cost_center = "engineering"
+
+# Application Configuration
+app_image = "us-central1-docker.pkg.dev/ordinal-gear-425404-f7/rca-e2e/rca-e2e-app:latest"
+
+# Feature Flags
+enable_k8s        = true
+enable_storage    = true
+enable_monitoring = true
+
+# GKE Configuration
+gke_config = {
+  node_count     = 1
+  min_node_count = 1
+  max_node_count = 3
+  machine_type   = "e2-standard-2"
+  disk_size_gb   = 20
+  preemptible    = false
+  auto_upgrade   = true
+  auto_repair    = true
+}
+
+# Database Configuration
+db_config = {
+  tier                = "db-f1-micro"
+  database_version    = "POSTGRES_14"
+  backup_enabled      = false
+  availability_type   = "ZONAL"
+  deletion_protection = false
+  authorized_networks = [
+    {
+      name  = "all"
+      value = "0.0.0.0/0"
+    }
+  ]
+}
+
+# Storage Configuration
+storage_config = {
+  storage_class               = "STANDARD"
+  versioning_enabled          = true
+  lifecycle_age_days          = 30
+  public_access_prevention    = "enforced"
+  uniform_bucket_level_access = true
+}
+
+# External Services
+elasticsearch_config = {
+  endpoint = "https://your-elasticsearch-endpoint:443"
+  port     = 443
+  username = ""
+  password = ""
+}
+
+pagerduty_integration_key = ""
