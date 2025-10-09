@@ -1,0 +1,17 @@
+../terraform/
+*.tf
+*.tfvars
+*.tfstate*
+.terraform/
+deploy.sh
+Makefile
+*.md
+.git/
+.gitignore
+.vscode/
+.idea/
+.DS_Store
+*_test.go
+coverage.out
+*.log
+!app/
