@@ -32,7 +32,7 @@ output "database_user" {
 
 output "database_password" {
   description = "Database user password"
-  value       = random_password.db_password.result
+  value       = var.database_password
   sensitive   = true
 }
 

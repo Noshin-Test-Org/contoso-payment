@@ -1,0 +1,108 @@
+package config
+
+import (
+	"os"
+	"time"
+)
+
+type Config struct {
+	Server        ServerConfig
+	Database      DatabaseConfig
+	Payment       PaymentConfig
+	GCS           GCSConfig
+	Elasticsearch ElasticsearchConfig
+	ServiceName   string
+}
+
+type ServerConfig struct {
+	Port string
+}
+
+type DatabaseConfig struct {
+	Host     string
+	Port     string
+	User     string
+	Password string
+	Database string
+	SSLMode  string
+}
+
+type PaymentConfig struct {
+	ProcessorURL     string
+	ProcessorTimeout time.Duration
+}
+
+type GCSConfig struct {
+	BucketName          string
+	CredentialsFile     string
+	ProjectID           string
+	PaymentResponsePath string
+}
+
+type ElasticsearchConfig struct {
+	Host     string
+	Port     string
+	User     string
+	Password string
+	Index    string
+	Enabled  bool
+}
+
+// Load loads and validates the application configuration from environment variables
+func Load() *Config {
+	cfg := &Config{
+		Server: ServerConfig{
+			Port: getEnvDefault("PORT", "8080"),
+		},
+		Database: DatabaseConfig{
+			Host:     getEnvDefault("DB_HOST", "127.0.0.1"),
+			Port:     getEnvDefault("DB_PORT", "5432"),
+			User:     os.Getenv("DB_USER"),
+			Password: os.Getenv("DB_PASSWORD"),
+			Database: os.Getenv("DB_NAME"),
+			SSLMode:  getEnvDefault("DB_SSLMODE", "disable"),
+		},
+		Payment: PaymentConfig{
+			ProcessorURL:     getEnvDefault("PAYMENT_PROCESSOR_URL", "http://fake-processor:8080"),
+			ProcessorTimeout: getEnvDurationDefault("PAYMENT_PROCESSOR_TIMEOUT", 30*time.Second),
+		},
+		GCS: GCSConfig{
+			BucketName:          os.Getenv("GCS_BUCKET_NAME"),
+			CredentialsFile:     os.Getenv("GOOGLE_APPLICATION_CREDENTIALS"),
+			ProjectID:           getEnvDefault("GCS_PROJECT_ID", ""),
+			PaymentResponsePath: getEnvDefault("GCS_PAYMENT_RESPONSE_PATH", "payment-responses"),
+		},
+		Elasticsearch: ElasticsearchConfig{
+			Host:     getEnvDefault("ELASTICSEARCH_HOST", ""),
+			Port:     getEnvDefault("ELASTICSEARCH_PORT", "443"),
+			User:     getEnvDefault("ELASTICSEARCH_USER", ""),
+			Password: getEnvDefault("ELASTICSEARCH_PASSWORD", ""),
+			Index:    getEnvDefault("ELASTICSEARCH_INDEX", "rca-e2e-logs"),
+			Enabled:  getEnvDefault("ELASTICSEARCH_ENABLED", "true") == "true",
+		},
+		ServiceName: os.Getenv("SERVICE_NAME"),
+	}
+
+	// Validate mandatory fields
+	if cfg.ServiceName == "" {
+		panic("SERVICE_NAME environment variable is mandatory and must be provided")
+	}
+
+	return cfg
+}
+
+func getEnvDefault(key, defaultValue string) string {
+	if value := os.Getenv(key); value != "" {
+		return value
+	}
+	return defaultValue
+}
+
+func getEnvDurationDefault(key string, defaultValue time.Duration) time.Duration {
+	if value := os.Getenv(key); value != "" {
+		if duration, err := time.ParseDuration(value); err == nil {
+			return duration
+		}
+	}
+	return defaultValue
+}

@@ -33,9 +33,9 @@ variable "service_account_email" {
 variable "storage_config" {
   type = object({
     storage_class               = string
-    versioning_enabled         = bool
-    lifecycle_age_days         = number
-    public_access_prevention   = string
+    versioning_enabled          = bool
+    lifecycle_age_days          = number
+    public_access_prevention    = string
     uniform_bucket_level_access = bool
   })
   description = "Storage configuration object"

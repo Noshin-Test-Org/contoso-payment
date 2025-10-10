@@ -16,8 +16,8 @@ locals {
   # Resource names
   cluster_name           = "${local.name_prefix}-cluster"
   database_instance_name = "${local.name_prefix}-db"
-  bucket_name           = "${local.name_prefix}-app"
-  service_account_name  = "${local.name_prefix}-app"
+  bucket_name            = "${local.name_prefix}-app"
+  service_account_name   = "${local.name_prefix}-app"
 
   # Configuration
   database_name = "appdb"

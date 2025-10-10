@@ -33,7 +33,7 @@ output "grafana_port_forward_command" {
 }
 
 output "prometheus_port_forward_command" {
-  description = "Command to port-forward to Prometheus" 
+  description = "Command to port-forward to Prometheus"
   value       = "kubectl port-forward -n ${kubernetes_namespace.monitoring.metadata[0].name} svc/prometheus-stack-kube-prom-prometheus 9090:9090"
 }
 

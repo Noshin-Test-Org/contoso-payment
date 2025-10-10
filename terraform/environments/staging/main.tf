@@ -27,8 +27,12 @@ module "cloud_sql" {
 
   db_config = var.db_config
 
-  database_name = local.database_name
-  database_user = local.database_user
+  database_name     = local.database_name
+  database_user     = local.database_user
+  database_password = var.database_password
+
+  # Enable private IP for enhanced security
+  private_network_id = var.private_network_id
 
   # Staging environment allows non-SSL connections
   require_ssl = false
@@ -96,6 +100,16 @@ module "application" {
     bucket_name     = var.enable_storage ? module.storage[0].bucket_name : ""
     bucket_location = var.region
     project_id      = var.project_id
+  }
+
+  # Elasticsearch environment - using values from terraform.tfvars
+  elasticsearch_env = {
+    host     = var.elasticsearch_host
+    port     = var.elasticsearch_port
+    user     = var.elasticsearch_user
+    password = var.elasticsearch_password
+    index    = var.elasticsearch_index
+    enabled  = var.enable_logging
   }
 
   labels = local.common_labels

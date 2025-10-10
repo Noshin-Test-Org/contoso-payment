@@ -30,7 +30,7 @@ resource "google_storage_bucket" "bucket" {
 
   # Basic bucket configuration (matching current)
   storage_class = var.storage_config.storage_class
-  
+
   # Enable versioning (matching current)
   versioning {
     enabled = var.storage_config.versioning_enabled

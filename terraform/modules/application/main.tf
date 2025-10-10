@@ -11,13 +11,13 @@ terraform {
 # Namespace
 resource "kubernetes_namespace" "app" {
   count = var.enable_k8s ? 1 : 0
-  metadata { 
-    name = var.namespace
+  metadata {
+    name   = var.namespace
     labels = var.labels
   }
 }
 
-# ConfigMap for application environment variables
+# ConfigMap for non-sensitive environment variables
 resource "kubernetes_config_map" "app_env" {
   count = var.enable_k8s ? 1 : 0
   metadata {
@@ -26,7 +26,35 @@ resource "kubernetes_config_map" "app_env" {
     labels    = var.labels
   }
   data = {
-    SERVICE_NAME = var.service_name
+    SERVICE_NAME         = var.service_name
+    GCS_BUCKET_NAME      = var.gcs_env.bucket_name
+    GCS_BUCKET_LOCATION  = var.gcs_env.bucket_location
+    GCS_PROJECT_ID       = var.gcs_env.project_id
+    DB_HOST              = var.db_env.host
+    DB_PORT              = var.db_env.port
+    DB_USER              = var.db_env.user
+    DB_NAME              = var.db_env.database
+    DB_SSLMODE           = var.db_env.sslmode
+    CLOUD_SQL_CONNECTION = var.db_env.connection_name
+    ELASTICSEARCH_HOST   = var.elasticsearch_env.host
+    ELASTICSEARCH_PORT   = tostring(var.elasticsearch_env.port)
+    ELASTICSEARCH_INDEX  = var.elasticsearch_env.index
+    ELASTICSEARCH_ENABLED = tostring(var.elasticsearch_env.enabled)
+  }
+}
+
+# Secret for sensitive environment variables
+resource "kubernetes_secret" "app_secrets" {
+  count = var.enable_k8s ? 1 : 0
+  metadata {
+    name      = "app-secrets"
+    namespace = var.namespace
+    labels    = var.labels
+  }
+  data = {
+    DB_PASSWORD            = var.db_env.password
+    ELASTICSEARCH_USER     = var.elasticsearch_env.user
+    ELASTICSEARCH_PASSWORD = var.elasticsearch_env.password
   }
 }
 
@@ -42,33 +70,41 @@ resource "kubernetes_deployment" "app" {
   }
   spec {
     replicas = var.replicas
-    selector { 
-      match_labels = { app = var.app_name } 
+    selector {
+      match_labels = { app = var.app_name }
     }
     template {
       metadata {
         labels = merge(var.labels, { app = var.app_name })
       }
       spec {
-        service_account_name = var.service_account_name
+        service_account_name             = var.service_account_name
+        termination_grace_period_seconds = 10 # Shorter grace period
 
         container {
           name              = "app"
           image             = var.app_image
-          image_pull_policy = "IfNotPresent"
-          
+          image_pull_policy = "Always"
+
           port {
             name           = "http"
             container_port = 8080
           }
 
-          # Environment variables from ConfigMap
+          # Non-sensitive environment variables from ConfigMap
           env_from {
             config_map_ref {
               name = kubernetes_config_map.app_env[0].metadata[0].name
             }
           }
-          
+
+          # Sensitive environment variables from Secret
+          env_from {
+            secret_ref {
+              name = kubernetes_secret.app_secrets[0].metadata[0].name
+            }
+          }
+
           # Pod field references
           env {
             name = "POD_NAME"
@@ -81,50 +117,6 @@ resource "kubernetes_deployment" "app" {
             value_from {
               field_ref { field_path = "metadata.namespace" }
             }
-          }
-
-          # Database environment variables (matching current k8s_app.tf)
-          env {
-            name  = "DB_HOST"
-            value = var.db_env.host
-          }
-          env {
-            name  = "DB_PORT"
-            value = var.db_env.port
-          }
-          env {
-            name  = "DB_USER"
-            value = var.db_env.user
-          }
-          env {
-            name  = "DB_PASSWORD"
-            value = var.db_env.password
-          }
-          env {
-            name  = "DB_NAME"
-            value = var.db_env.database
-          }
-          env {
-            name  = "DB_SSLMODE"
-            value = var.db_env.sslmode
-          }
-          env {
-            name  = "CLOUD_SQL_CONNECTION"
-            value = var.db_env.connection_name
-          }
-          
-          # GCS environment variables
-          env {
-            name  = "GCS_BUCKET_NAME"
-            value = var.gcs_env.bucket_name
-          }
-          env {
-            name  = "GCS_BUCKET_LOCATION"
-            value = var.gcs_env.bucket_location
-          }
-          env {
-            name  = "GCS_PROJECT_ID"
-            value = var.gcs_env.project_id
           }
 
           # Health checks (matching current configuration)
@@ -144,7 +136,16 @@ resource "kubernetes_deployment" "app" {
             initial_delay_seconds = 5
             period_seconds        = 10
           }
-          
+
+          # Lifecycle hooks for graceful shutdown
+          lifecycle {
+            pre_stop {
+              exec {
+                command = ["sh", "-c", "sleep 2"]
+              }
+            }
+          }
+
           # Resource limits (matching current configuration)
           resources {
             limits   = { cpu = "200m", memory = "256Mi" }
@@ -157,7 +158,7 @@ resource "kubernetes_deployment" "app" {
           name  = "cloud-sql-proxy"
           image = "gcr.io/cloud-sql-connectors/cloud-sql-proxy:2.8.0"
           args = [
-            "--private-ip=false",
+            "--private-ip=true",
             "--structured-logs",
             "--port=5432",
             var.db_env.connection_name,

@@ -59,6 +59,26 @@ variable "gcs_env" {
   description = "GCS environment variables"
 }
 
+variable "elasticsearch_env" {
+  type = object({
+    host     = string
+    port     = number
+    user     = string
+    password = string
+    index    = string
+    enabled  = bool
+  })
+  description = "Elasticsearch environment configuration"
+  default = {
+    host     = ""
+    port     = 443
+    user     = ""
+    password = ""
+    index    = "rca-e2e-logs"
+    enabled  = false
+  }
+}
+
 variable "labels" {
   type        = map(string)
   description = "Labels to apply to all resources"

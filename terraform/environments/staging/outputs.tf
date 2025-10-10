@@ -23,6 +23,12 @@ output "database_connection_name" {
   value       = module.cloud_sql.connection_name
 }
 
+output "database_password" {
+  description = "Database password for deployment"
+  value       = module.cloud_sql.database_password
+  sensitive   = true
+}
+
 # Storage Information
 output "storage_bucket_name" {
   description = "GCS bucket name"

@@ -1,0 +1,219 @@
+package service
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"time"
+
+	"github.com/xfabric-sec/terraform-rca-e2e/app/common"
+	"github.com/xfabric-sec/terraform-rca-e2e/app/logging"
+	"github.com/xfabric-sec/terraform-rca-e2e/app/metrics"
+	"github.com/xfabric-sec/terraform-rca-e2e/app/repository"
+)
+
+// PaymentService handles payment business logic
+type PaymentService struct {
+	repo        *repository.PaymentRepository
+	processor   *PaymentProcessor
+	gcs         *GCSService
+	serviceName string
+}
+
+// NewPaymentService creates a new payment service
+func NewPaymentService(repo *repository.PaymentRepository, processor *PaymentProcessor, gcs *GCSService, serviceName string) *PaymentService {
+	return &PaymentService{
+		repo:        repo,
+		processor:   processor,
+		gcs:         gcs,
+		serviceName: serviceName,
+	}
+}
+
+// ProcessPayment processes a payment request
+func (s *PaymentService) ProcessPayment(ctx context.Context, req *common.PaymentRequest) (*common.PaymentResponse, error) {
+	// Validate request
+	if err := req.IsValid(); err != nil {
+		return nil, err
+	}
+
+	// Create payment record
+	payment := req.ToPayment()
+
+	// Store initial payment record
+	if err := s.repo.Create(payment); err != nil {
+		// Mark payment as failed due to database issue
+		payment.Status = common.PaymentStatusError
+		payment.ProcessorResponse = map[string]any{
+			"error":   "Database unavailable - payment could not be stored",
+			"details": err.Error(),
+		}
+
+		// Record payment failure metrics even when DB is down
+		metrics.RecordPaymentFailure()
+
+		logging.ErrorWithDetails("payment", "Payment failed - database unavailable", err.Error(), map[string]any{
+			"payment_id": payment.ID,
+			"status":     payment.Status,
+			"amount":     payment.Amount,
+			"currency":   payment.Currency,
+		})
+
+		// Return a payment response indicating failure rather than a system error
+		return &common.PaymentResponse{
+			ID:       0, // No ID since it wasn't created
+			Amount:   payment.Amount,
+			Currency: payment.Currency,
+			Status:   payment.Status,
+			Message:  "Payment failed",
+		}, nil
+	}
+
+	logging.Info("payment", "Payment record created", map[string]any{
+		"payment_id": payment.ID,
+		"amount":     payment.Amount,
+		"currency":   payment.Currency,
+	})
+
+	// Prepare processor request
+	processorReq := &common.ProcessorRequest{
+		Amount:      payment.Amount,
+		Currency:    payment.Currency,
+		Description: fmt.Sprintf("Payment %d", payment.ID),
+		Metadata:    payment.Metadata,
+	}
+
+	// Call payment processor
+	processorResp, err := s.processor.ProcessPayment(ctx, processorReq)
+
+	// Update payment with processor response
+	payment.ProcessorResponse = make(map[string]any)
+	payment.UpdatedAt = time.Now()
+
+	if err != nil {
+		// Processor error - mark as error
+		payment.Status = common.PaymentStatusError
+		if processorResp != nil {
+			respJSON, _ := json.Marshal(processorResp)
+			_ = json.Unmarshal(respJSON, &payment.ProcessorResponse)
+		}
+		payment.ProcessorResponse["error"] = err.Error()
+
+		logging.ErrorWithDetails("processor", "Payment processor error", err.Error(), map[string]any{
+			"payment_id": payment.ID,
+			"amount":     payment.Amount,
+			"currency":   payment.Currency,
+		})
+	} else {
+		// Processor success - update status based on response
+		respJSON, _ := json.Marshal(processorResp)
+		_ = json.Unmarshal(respJSON, &payment.ProcessorResponse)
+
+		switch processorResp.Status {
+		case "success":
+			payment.Status = common.PaymentStatusSuccess
+			logging.Info("payment", "Payment processed successfully", map[string]any{
+				"payment_id": payment.ID,
+				"status":     payment.Status,
+				"amount":     payment.Amount,
+				"currency":   payment.Currency,
+			})
+		case "failed":
+			payment.Status = common.PaymentStatusFailed
+			logging.Warn("payment", "Payment failed by processor", map[string]any{
+				"payment_id":        payment.ID,
+				"status":            payment.Status,
+				"amount":            payment.Amount,
+				"currency":          payment.Currency,
+				"processor_message": processorResp.Message,
+			})
+		default:
+			payment.Status = common.PaymentStatusError
+			logging.Error("processor", "Unknown processor status", map[string]any{
+				"payment_id":       payment.ID,
+				"amount":           payment.Amount,
+				"currency":         payment.Currency,
+				"processor_status": processorResp.Status,
+			})
+		}
+	}
+
+	// Update payment record
+	if updateErr := s.repo.Update(payment); updateErr != nil {
+		logging.ErrorWithDetails("database", "Failed to update payment record", updateErr.Error(), map[string]any{
+			"payment_id": payment.ID,
+			"status":     payment.Status,
+		})
+		// Don't return the update error, as the payment was processed
+	}
+
+	// Save payment response to GCS (asynchronously to not block the response)
+	if s.gcs != nil {
+		go func() {
+			gcsCtx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+			defer cancel()
+
+			gcsFileRef, gcsErr := s.gcs.SavePaymentResponse(gcsCtx, payment)
+			if gcsErr != nil {
+				logging.WarnWithDetails("gcs", "Failed to save payment response to GCS", gcsErr.Error(), map[string]any{
+					"payment_id": payment.ID,
+				})
+			} else {
+				// Update payment record with GCS file reference
+				payment.GCSFileReference = gcsFileRef
+				if updateErr := s.repo.Update(payment); updateErr != nil {
+					logging.ErrorWithDetails("database", "Failed to update payment with GCS reference", updateErr.Error(), map[string]any{
+						"payment_id":         payment.ID,
+						"gcs_file_reference": gcsFileRef,
+					})
+				} else {
+					logging.Info("gcs", "Payment response saved to GCS", map[string]any{
+						"payment_id":         payment.ID,
+						"gcs_file_reference": gcsFileRef,
+					})
+				}
+			}
+		}()
+	}
+
+	// Record payment failure metrics if payment failed
+	if payment.Status == common.PaymentStatusError || payment.Status == common.PaymentStatusFailed {
+		metrics.RecordPaymentFailure()
+	}
+
+	// Prepare response
+	response := &common.PaymentResponse{
+		ID:       payment.ID,
+		Amount:   payment.Amount,
+		Currency: payment.Currency,
+		Status:   payment.Status,
+	}
+
+	if payment.Status == common.PaymentStatusSuccess {
+		response.Message = "Payment processed successfully"
+	} else if payment.Status == common.PaymentStatusFailed && processorResp != nil {
+		response.Message = processorResp.Message
+	} else if err != nil {
+		response.Message = "Payment processing failed"
+	}
+
+	return response, nil
+}
+
+// GetPayment retrieves a payment by ID
+func (s *PaymentService) GetPayment(id int64) (*common.Payment, error) {
+	return s.repo.GetByID(id)
+}
+
+// ListPayments retrieves payments with pagination from database only
+func (s *PaymentService) ListPayments(limit, offset int) ([]*common.Payment, error) {
+	if limit <= 0 || limit > 100 {
+		limit = 20 // Default limit
+	}
+
+	if offset < 0 {
+		offset = 0
+	}
+
+	return s.repo.List(limit, offset)
+}

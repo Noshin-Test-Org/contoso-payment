@@ -1,165 +1,185 @@
 package main
 
 import (
+	"context"
 	"database/sql"
-	"encoding/json"
 	"fmt"
-	"log"
 	"net/http"
-	"os"
 	"time"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/go-chi/chi/v5/middleware"
 	_ "github.com/lib/pq"
-	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
+
+	"github.com/xfabric-sec/terraform-rca-e2e/app/config"
+	"github.com/xfabric-sec/terraform-rca-e2e/app/handler"
+	"github.com/xfabric-sec/terraform-rca-e2e/app/logging"
+	"github.com/xfabric-sec/terraform-rca-e2e/app/metrics"
+	"github.com/xfabric-sec/terraform-rca-e2e/app/repository"
+	"github.com/xfabric-sec/terraform-rca-e2e/app/service"
 )
-
-type LogEvent struct {
-	LogID     string `json:"log_id"`
-	Timestamp string `json:"timestamp"`
-	PodName   string `json:"pod_name"`
-	Namespace string `json:"namespace"`
-	Service   string `json:"service"`
-	Severity  string `json:"severity"`
-	Message   string `json:"message"`
-	Error     string `json:"error"`
-}
-
-var (
-	metricDBUp = prometheus.NewGauge(prometheus.GaugeOpts{
-		Name: "db_up",
-		Help: "Database connectivity status: 1 up, 0 down",
-	})
-	metricDBConfigError = prometheus.NewCounter(prometheus.CounterOpts{
-		Name: "db_config_error_total",
-		Help: "Number of database configuration errors detected",
-	})
-)
-
-func init() {
-	prometheus.MustRegister(metricDBUp)
-	prometheus.MustRegister(metricDBConfigError)
-}
 
 func main() {
-	router := chi.NewRouter()
+	logging.Info("startup", "Starting RCA E2E Payment Service", nil)
 
-	router.Get("/healthz", func(w http.ResponseWriter, r *http.Request) {
-		w.WriteHeader(http.StatusOK)
-		_, _ = w.Write([]byte("ok"))
+	// Load configuration
+	cfg := config.Load()
+	logging.Info("config", "Configuration loaded", map[string]any{
+		"server_port": cfg.Server.Port,
+		"db_host":     cfg.Database.Host,
+		"db_port":     cfg.Database.Port,
+		"db_name":     cfg.Database.Database,
+		"gcs_bucket":  cfg.GCS.BucketName,
+		"gcs_project": cfg.GCS.ProjectID,
 	})
-	router.Handle("/metrics", promhttp.Handler())
 
-	db := mustInitDB()
+	// Initialize metrics
+	metrics.Init()
+
+	// Initialize logging with service name and Elasticsearch config
+	esConfig := logging.ESConfig{
+		Host:     cfg.Elasticsearch.Host,
+		Port:     cfg.Elasticsearch.Port,
+		User:     cfg.Elasticsearch.User,
+		Password: cfg.Elasticsearch.Password,
+		Index:    cfg.Elasticsearch.Index,
+		Enabled:  cfg.Elasticsearch.Enabled,
+	}
+	logging.InitWithServiceNameAndES(cfg.ServiceName, esConfig)
+	logging.Info("metrics", "Prometheus metrics initialized successfully", nil)
+
+	// Initialize database
+	db := mustInitDB(cfg)
 	defer func() {
 		if db != nil {
+			logging.Info("database", "Closing database connection", nil)
 			_ = db.Close()
 		}
 	}()
+	logging.Info("database", "Database connection established successfully", nil)
 
-	go func() {
-		for {
-			checkDB(db)
-			time.Sleep(15 * time.Second)
+	// Run database migrations
+	logging.Info("migration", "Running database migrations", nil)
+	if err := repository.RunMigrations(db); err != nil {
+		logging.FatalWithDetails("migration", "Failed to run migrations", err.Error(), nil)
+	}
+	logging.Info("migration", "Database migrations completed successfully", nil)
+
+	// Initialize repositories
+	logging.Info("repository", "Initializing payment repository", nil)
+	paymentRepo := repository.NewPaymentRepository(db)
+
+	// Initialize services
+	logging.Info("service", "Initializing payment processor service", nil)
+	processor := service.NewPaymentProcessor(&cfg.Payment)
+
+	// Initialize GCS service (optional, gracefully handle errors)
+	var gcsService *service.GCSService
+	if cfg.GCS.BucketName != "" {
+		logging.Info("gcs", "Initializing GCS service", map[string]any{"bucket": cfg.GCS.BucketName})
+		var err error
+		gcsService, err = service.NewGCSService(context.Background(), &cfg.GCS)
+		if err != nil {
+			logging.WarnWithDetails("gcs", "Failed to initialize GCS service", err.Error(), map[string]any{
+				"bucket": cfg.GCS.BucketName,
+			})
+		} else {
+			// Test GCS connection
+			if err := gcsService.TestConnection(context.Background()); err != nil {
+				logging.WarnWithDetails("gcs", "GCS connection test failed", err.Error(), map[string]any{
+					"bucket": cfg.GCS.BucketName,
+				})
+			} else {
+				logging.Info("gcs", "GCS service initialized and tested successfully", nil)
+			}
+		}
+	} else {
+		logging.Info("gcs", "GCS bucket not configured, payment responses will not be saved to GCS", nil)
+	}
+
+	logging.Info("service", "Initializing payment service", nil)
+	paymentService := service.NewPaymentService(paymentRepo, processor, gcsService, cfg.ServiceName)
+
+	// Ensure GCS client is closed on shutdown
+	defer func() {
+		if gcsService != nil {
+			logging.Info("gcs", "Closing GCS service connection", nil)
+			_ = gcsService.Close()
 		}
 	}()
 
-	router.Post("/simulate/db-config-error", func(w http.ResponseWriter, r *http.Request) {
-		metricDBConfigError.Inc()
-		logJSON("ERROR", "Simulated database configuration error", "invalid credentials or db name")
+	// Initialize handlers
+	logging.Info("handler", "Initializing payment HTTP handlers", nil)
+	paymentHandler := handler.NewPaymentHandler(paymentService)
+
+	// Setup router
+	logging.Info("router", "Setting up HTTP router and middleware", nil)
+	router := chi.NewRouter()
+
+	// Middleware
+	router.Use(middleware.Recoverer)
+	router.Use(middleware.Timeout(60 * time.Second))
+
+	// Health check endpoint
+	router.Get("/healthz", func(w http.ResponseWriter, r *http.Request) {
+		logging.InfoWithAddr("health", "Health check request", r.RemoteAddr, nil)
+		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusOK)
-		_, _ = w.Write([]byte("simulated"))
+		_, _ = w.Write([]byte(`{"status":"ok","service":"rca-e2e-payment-service"}`))
 	})
 
-	router.Post("/simulate/db-down", func(w http.ResponseWriter, r *http.Request) {
-		// Attempt to connect to an undoubtedly closed port to emulate down DB
-		_ = tryConnectOnce("127.0.0.1", "65432", "postgres", "postgres", "postgres")
-		logJSON("ERROR", "Simulated database down", "connection refused")
-		w.WriteHeader(http.StatusOK)
-		_, _ = w.Write([]byte("simulated"))
+	// Metrics endpoint
+	router.Handle("/metrics", promhttp.Handler())
+
+	// Payment endpoints
+	logging.Info("router", "Registering payment API endpoints", nil)
+	router.Post("/make-payment", paymentHandler.MakePayment)
+	router.Get("/payments/{id}", paymentHandler.GetPayment)
+	router.Get("/payments", paymentHandler.ListPayments)
+
+	// Start server
+	addr := ":" + cfg.Server.Port
+	logging.Info("server", "Payment service ready", map[string]any{
+		"address": addr,
+		"endpoints": []string{
+			"POST /make-payment - Process new payment",
+			"GET /payments - List payments",
+			"GET /payments/{id} - Get payment details",
+			"GET /healthz - Health check",
+			"GET /metrics - Prometheus metrics",
+		},
 	})
 
-	addr := ":8080"
-	if v := os.Getenv("PORT"); v != "" {
-		addr = ":" + v
-	}
-	log.Printf("listening on %s", addr)
 	if err := http.ListenAndServe(addr, router); err != nil {
-		log.Fatalf("server error: %v", err)
+		logging.FatalWithDetails("server", "Payment service failed to start", err.Error(), map[string]any{
+			"address": addr,
+		})
 	}
 }
 
-func mustInitDB() *sql.DB {
-	host := getEnvDefault("DB_HOST", "127.0.0.1")
-	port := getEnvDefault("DB_PORT", "5432")
-	user := getEnvDefault("DB_USER", "postgres")
-	password := os.Getenv("DB_PASSWORD")
-	database := getEnvDefault("DB_NAME", "postgres")
-	sslmode := getEnvDefault("DB_SSLMODE", "disable")
+func mustInitDB(cfg *config.Config) *sql.DB {
+	dsn := fmt.Sprintf("host=%s port=%s user=%s password=%s dbname=%s sslmode=%s",
+		cfg.Database.Host,
+		cfg.Database.Port,
+		cfg.Database.User,
+		cfg.Database.Password,
+		cfg.Database.Database,
+		cfg.Database.SSLMode,
+	)
 
-	dsn := fmt.Sprintf("host=%s port=%s user=%s password=%s dbname=%s sslmode=%s", host, port, user, password, database, sslmode)
 	db, err := sql.Open("postgres", dsn)
 	if err != nil {
-		metricDBUp.Set(0)
-		logJSON("ERROR", "Unable to open DB", err.Error())
-		return nil
+		logging.FatalWithDetails("database", "Failed to open database connection", err.Error(), nil)
 	}
-	if err := db.Ping(); err != nil {
-		metricDBUp.Set(0)
-		logJSON("ERROR", "Unable to connect to DB", err.Error())
-	} else {
-		metricDBUp.Set(1)
-		logJSON("INFO", "Connected to DB", "")
+
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+
+	if err := db.PingContext(ctx); err != nil {
+		logging.FatalWithDetails("database", "Failed to connect to database", err.Error(), nil)
 	}
+
+	logging.Info("database", "Database connection established successfully", nil)
 	return db
-}
-
-func checkDB(db *sql.DB) {
-	if db == nil {
-		metricDBUp.Set(0)
-		return
-	}
-	if err := db.Ping(); err != nil {
-		metricDBUp.Set(0)
-		logJSON("ERROR", "DB ping failed", err.Error())
-		return
-	}
-	metricDBUp.Set(1)
-}
-
-func tryConnectOnce(host, port, user, password, database string) error {
-	dsn := fmt.Sprintf("host=%s port=%s user=%s password=%s dbname=%s sslmode=disable", host, port, user, password, database)
-	db, err := sql.Open("postgres", dsn)
-	if err != nil {
-		return err
-	}
-	defer db.Close()
-	return db.Ping()
-}
-
-func logJSON(severity, message, errMsg string) {
-	e := LogEvent{
-		LogID:     generateUUIDLike(),
-		Timestamp: time.Now().Format("2006-01-02T15:04:05.000000"),
-		PodName:   os.Getenv("POD_NAME"),
-		Namespace: os.Getenv("POD_NAMESPACE"),
-		Service:   getEnvDefault("SERVICE_NAME", "rca-e2e-app"),
-		Severity:  severity,
-		Message:   message,
-		Error:     errMsg,
-	}
-	b, _ := json.Marshal(e)
-	fmt.Println(string(b))
-}
-
-func generateUUIDLike() string {
-	return fmt.Sprintf("%d-%d", time.Now().UnixNano(), os.Getpid())
-}
-
-func getEnvDefault(k, def string) string {
-	if v := os.Getenv(k); v != "" {
-		return v
-	}
-	return def
 }

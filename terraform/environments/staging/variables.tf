@@ -99,6 +99,12 @@ variable "pagerduty_integration_key" {
   sensitive   = true
 }
 
+variable "database_password" {
+  description = "Database password for CloudSQL"
+  type        = string
+  sensitive   = true
+}
+
 # Infrastructure Configuration
 
 variable "gke_config" {
@@ -130,6 +136,12 @@ variable "db_config" {
   description = "Cloud SQL database configuration"
 }
 
+variable "private_network_id" {
+  type        = string
+  description = "VPC network ID for private IP database connection"
+  default     = null
+}
+
 variable "storage_config" {
   type = object({
     storage_class               = optional(string, "STANDARD")
@@ -140,3 +152,44 @@ variable "storage_config" {
   })
   description = "GCS bucket configuration"
 }
+
+# Elasticsearch Configuration
+
+variable "elasticsearch_host" {
+  type        = string
+  description = "Elasticsearch host URL"
+  default     = ""
+}
+
+variable "elasticsearch_port" {
+  type        = number
+  description = "Elasticsearch port"
+  default     = 443
+}
+
+variable "elasticsearch_user" {
+  type        = string
+  description = "Elasticsearch username"
+  default     = ""
+  sensitive   = true
+}
+
+variable "elasticsearch_password" {
+  type        = string
+  description = "Elasticsearch password"
+  default     = ""
+  sensitive   = true
+}
+
+variable "elasticsearch_index" {
+  type        = string
+  description = "Elasticsearch index name for logs"
+  default     = "rca-e2e-logs"
+}
+
+variable "enable_logging" {
+  type        = bool
+  description = "Enable logging to Elasticsearch"
+  default     = true
+}
+
