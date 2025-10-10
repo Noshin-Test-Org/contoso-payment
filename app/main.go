@@ -73,13 +73,13 @@ func main() {
 		var err error
 		gcsService, err = service.NewGCSService(context.Background(), &cfg.GCS)
 		if err != nil {
-			logging.ErrorWithDetails("gcs", "Failed to initialize GCS service", err.Error(), map[string]any{
+			logging.WarnWithDetails("gcs", "Failed to initialize GCS service", err.Error(), map[string]any{
 				"bucket": cfg.GCS.BucketName,
 			})
 		} else {
 			// Test GCS connection
 			if err := gcsService.TestConnection(context.Background()); err != nil {
-				logging.ErrorWithDetails("gcs", "GCS connection test failed", err.Error(), map[string]any{
+				logging.WarnWithDetails("gcs", "GCS connection test failed", err.Error(), map[string]any{
 					"bucket": cfg.GCS.BucketName,
 				})
 			} else {

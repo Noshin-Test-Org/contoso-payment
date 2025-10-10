@@ -60,6 +60,16 @@ func (l *Logger) WarnWithAddr(component, message, remoteAddr string, details map
 	l.log("WARN", component, message, remoteAddr, "", details)
 }
 
+// WarnWithDetails logs a warning message with error details
+func (l *Logger) WarnWithDetails(component, message, errorDetails string, details map[string]any) {
+	l.log("WARN", component, message, "", errorDetails, details)
+}
+
+// WarnWithAddrAndDetails logs a warning message with remote address and error details
+func (l *Logger) WarnWithAddrAndDetails(component, message, remoteAddr, errorDetails string, details map[string]any) {
+	l.log("WARN", component, message, remoteAddr, errorDetails, details)
+}
+
 // Error logs an error message
 func (l *Logger) Error(component, message string, details map[string]any) {
 	l.log("ERROR", component, message, "", "", details)
@@ -153,6 +163,16 @@ var (
 	// WarnWithAddr logs warning messages with remote address using the default logger
 	WarnWithAddr = func(component, message, remoteAddr string, details map[string]any) {
 		defaultLogger.WarnWithAddr(component, message, remoteAddr, details)
+	}
+
+	// WarnWithDetails logs warning messages with error details using the default logger
+	WarnWithDetails = func(component, message, errorDetails string, details map[string]any) {
+		defaultLogger.WarnWithDetails(component, message, errorDetails, details)
+	}
+
+	// WarnWithAddrAndDetails logs warning messages with remote address and error details using the default logger
+	WarnWithAddrAndDetails = func(component, message, remoteAddr, errorDetails string, details map[string]any) {
+		defaultLogger.WarnWithAddrAndDetails(component, message, remoteAddr, errorDetails, details)
 	}
 
 	// Error logs error messages using the default logger

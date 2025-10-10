@@ -3,7 +3,8 @@ package repository
 import (
 	"database/sql"
 	"fmt"
-	"log"
+
+	"github.com/xfabric-sec/terraform-rca-e2e/app/logging"
 )
 
 // Migration represents a database migration
@@ -68,11 +69,17 @@ func RunMigrations(db *sql.DB) error {
 		}
 
 		if applied {
-			log.Printf("Migration %d (%s) already applied, skipping", migration.Version, migration.Name)
+			logging.Warn("migrations", fmt.Sprintf("Migration %d (%s) already applied, skipping", migration.Version, migration.Name), map[string]any{
+				"migration_version": migration.Version,
+				"migration_name":    migration.Name,
+			})
 			continue
 		}
 
-		log.Printf("Applying migration %d: %s", migration.Version, migration.Name)
+		logging.Info("migrations", fmt.Sprintf("Applying migration %d: %s", migration.Version, migration.Name), map[string]any{
+			"migration_version": migration.Version,
+			"migration_name":    migration.Name,
+		})
 
 		tx, err := db.Begin()
 		if err != nil {
@@ -95,7 +102,10 @@ func RunMigrations(db *sql.DB) error {
 			return fmt.Errorf("failed to commit migration %d: %w", migration.Version, err)
 		}
 
-		log.Printf("Successfully applied migration %d: %s", migration.Version, migration.Name)
+		logging.Info("migrations", fmt.Sprintf("Successfully applied migration %d: %s", migration.Version, migration.Name), map[string]any{
+			"migration_version": migration.Version,
+			"migration_name":    migration.Name,
+		})
 	}
 
 	return nil

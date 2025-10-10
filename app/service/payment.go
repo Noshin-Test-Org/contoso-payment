@@ -155,7 +155,7 @@ func (s *PaymentService) ProcessPayment(ctx context.Context, req *common.Payment
 
 			gcsFileRef, gcsErr := s.gcs.SavePaymentResponse(gcsCtx, payment)
 			if gcsErr != nil {
-				logging.ErrorWithDetails("gcs", "Failed to save payment response to GCS", gcsErr.Error(), map[string]any{
+				logging.WarnWithDetails("gcs", "Failed to save payment response to GCS", gcsErr.Error(), map[string]any{
 					"payment_id": payment.ID,
 				})
 			} else {

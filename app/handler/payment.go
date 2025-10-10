@@ -57,21 +57,41 @@ func (h *PaymentHandler) MakePayment(w http.ResponseWriter, r *http.Request) {
 
 	resp, err := h.paymentService.ProcessPayment(ctx, &req)
 	if err != nil {
-		logging.ErrorWithAddrAndDetails("payment", "Payment processing failed", r.RemoteAddr, err.Error(), map[string]any{
-			"amount":   req.Amount,
-			"currency": req.Currency,
-		})
+		// Check if it's a validation error and log as warning instead of error
+		var domainErr *common.Error
+		if errors.As(err, &domainErr) && domainErr.Type == common.ErrorTypeValidation {
+			logging.WarnWithAddrAndDetails("payment", "Payment processing failed due to validation", r.RemoteAddr, err.Error(), map[string]any{
+				"amount":   req.Amount,
+				"currency": req.Currency,
+			})
+		} else {
+			logging.ErrorWithAddrAndDetails("payment", "Payment processing failed", r.RemoteAddr, err.Error(), map[string]any{
+				"amount":   req.Amount,
+				"currency": req.Currency,
+			})
+		}
 		statusCode = h.getHTTPStatusFromDomainError(err)
 		h.respondWithDomainError(w, err)
 		return
 	}
 
-	logging.InfoWithAddr("payment", "Payment processed successfully", r.RemoteAddr, map[string]any{
-		"payment_id": resp.ID,
-		"status":     resp.Status,
-		"amount":     resp.Amount,
-		"currency":   resp.Currency,
-	})
+	// Log based on actual payment status, not just absence of system errors
+	if resp.Status == common.PaymentStatusSuccess {
+		logging.InfoWithAddr("payment", "Payment processed successfully", r.RemoteAddr, map[string]any{
+			"payment_id": resp.ID,
+			"status":     resp.Status,
+			"amount":     resp.Amount,
+			"currency":   resp.Currency,
+		})
+	} else {
+		logging.WarnWithAddr("payment", "Payment processing completed with failure", r.RemoteAddr, map[string]any{
+			"payment_id": resp.ID,
+			"status":     resp.Status,
+			"amount":     resp.Amount,
+			"currency":   resp.Currency,
+			"message":    resp.Message,
+		})
+	}
 
 	statusCode = http.StatusOK
 	h.respondWithJSON(w, http.StatusOK, resp)
