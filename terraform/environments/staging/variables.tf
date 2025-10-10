@@ -99,6 +99,12 @@ variable "pagerduty_integration_key" {
   sensitive   = true
 }
 
+variable "database_password" {
+  description = "Database password for CloudSQL"
+  type        = string
+  sensitive   = true
+}
+
 # Infrastructure Configuration
 
 variable "gke_config" {
@@ -130,6 +136,12 @@ variable "db_config" {
   description = "Cloud SQL database configuration"
 }
 
+variable "private_network_id" {
+  type        = string
+  description = "VPC network ID for private IP database connection"
+  default     = null
+}
+
 variable "storage_config" {
   type = object({
     storage_class               = optional(string, "STANDARD")
@@ -140,3 +152,4 @@ variable "storage_config" {
   })
   description = "GCS bucket configuration"
 }
+

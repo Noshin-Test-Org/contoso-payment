@@ -74,3 +74,9 @@ variable "labels" {
   description = "Labels to apply to all resources"
   default     = {}
 }
+
+variable "database_password" {
+  type        = string
+  description = "Password for the database user"
+  sensitive   = true
+}

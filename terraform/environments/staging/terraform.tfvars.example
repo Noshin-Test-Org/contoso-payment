@@ -38,13 +38,11 @@ db_config = {
   backup_enabled      = false
   availability_type   = "ZONAL"
   deletion_protection = false
-  authorized_networks = [
-    {
-      name  = "all"
-      value = "0.0.0.0/0"
-    }
-  ]
+  authorized_networks = []  # Empty for private IP setup
 }
+
+# Network Configuration (for private IP database connection)
+private_network_id = "projects/ordinal-gear-425404-f7/global/networks/default"
 
 # Storage Configuration
 storage_config = {

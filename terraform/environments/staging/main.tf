@@ -27,8 +27,12 @@ module "cloud_sql" {
 
   db_config = var.db_config
 
-  database_name = local.database_name
-  database_user = local.database_user
+  database_name     = local.database_name
+  database_user     = local.database_user
+  database_password = var.database_password
+
+  # Enable private IP for enhanced security
+  private_network_id = var.private_network_id
 
   # Staging environment allows non-SSL connections
   require_ssl = false
