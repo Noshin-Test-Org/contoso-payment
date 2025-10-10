@@ -6,11 +6,12 @@ import (
 )
 
 type Config struct {
-	Server      ServerConfig
-	Database    DatabaseConfig
-	Payment     PaymentConfig
-	GCS         GCSConfig
-	ServiceName string
+	Server        ServerConfig
+	Database      DatabaseConfig
+	Payment       PaymentConfig
+	GCS           GCSConfig
+	Elasticsearch ElasticsearchConfig
+	ServiceName   string
 }
 
 type ServerConfig struct {
@@ -38,6 +39,15 @@ type GCSConfig struct {
 	PaymentResponsePath string
 }
 
+type ElasticsearchConfig struct {
+	Host     string
+	Port     string
+	User     string
+	Password string
+	Index    string
+	Enabled  bool
+}
+
 // Load loads and validates the application configuration from environment variables
 func Load() *Config {
 	cfg := &Config{
@@ -61,6 +71,14 @@ func Load() *Config {
 			CredentialsFile:     os.Getenv("GOOGLE_APPLICATION_CREDENTIALS"),
 			ProjectID:           getEnvDefault("GCS_PROJECT_ID", ""),
 			PaymentResponsePath: getEnvDefault("GCS_PAYMENT_RESPONSE_PATH", "payment-responses"),
+		},
+		Elasticsearch: ElasticsearchConfig{
+			Host:     getEnvDefault("ELASTICSEARCH_HOST", ""),
+			Port:     getEnvDefault("ELASTICSEARCH_PORT", "443"),
+			User:     getEnvDefault("ELASTICSEARCH_USER", ""),
+			Password: getEnvDefault("ELASTICSEARCH_PASSWORD", ""),
+			Index:    getEnvDefault("ELASTICSEARCH_INDEX", "rca-e2e-logs"),
+			Enabled:  getEnvDefault("ELASTICSEARCH_ENABLED", "true") == "true",
 		},
 		ServiceName: os.Getenv("SERVICE_NAME"),
 	}

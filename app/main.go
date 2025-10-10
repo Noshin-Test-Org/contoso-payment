@@ -37,8 +37,16 @@ func main() {
 	// Initialize metrics
 	metrics.Init()
 
-	// Initialize logging with service name from config
-	logging.InitWithServiceName(cfg.ServiceName)
+	// Initialize logging with service name and Elasticsearch config
+	esConfig := logging.ESConfig{
+		Host:     cfg.Elasticsearch.Host,
+		Port:     cfg.Elasticsearch.Port,
+		User:     cfg.Elasticsearch.User,
+		Password: cfg.Elasticsearch.Password,
+		Index:    cfg.Elasticsearch.Index,
+		Enabled:  cfg.Elasticsearch.Enabled,
+	}
+	logging.InitWithServiceNameAndES(cfg.ServiceName, esConfig)
 	logging.Info("metrics", "Prometheus metrics initialized successfully", nil)
 
 	// Initialize database

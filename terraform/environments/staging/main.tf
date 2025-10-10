@@ -102,6 +102,16 @@ module "application" {
     project_id      = var.project_id
   }
 
+  # Elasticsearch environment - using values from terraform.tfvars
+  elasticsearch_env = {
+    host     = var.elasticsearch_host
+    port     = var.elasticsearch_port
+    user     = var.elasticsearch_user
+    password = var.elasticsearch_password
+    index    = var.elasticsearch_index
+    enabled  = var.enable_logging
+  }
+
   labels = local.common_labels
 
   depends_on = [

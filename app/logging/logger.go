@@ -1,18 +1,23 @@
 package logging
 
 import (
+	"context"
+	"crypto/tls"
 	"encoding/json"
 	"fmt"
+	"net/http"
 	"os"
+	"strings"
 	"time"
 
+	"github.com/elastic/go-elasticsearch/v6"
 	"github.com/google/uuid"
 )
 
 // LogEntry represents a structured log entry for Elasticsearch
 type LogEntry struct {
 	LogID      string         `json:"log_id"`
-	Timestamp  string         `json:"timestamp"`
+	Timestamp  string         `json:"@timestamp"`
 	PodName    string         `json:"pod_name,omitempty"`
 	Namespace  string         `json:"namespace,omitempty"`
 	Service    string         `json:"service"`
@@ -24,20 +29,80 @@ type LogEntry struct {
 	Details    map[string]any `json:"details,omitempty"`
 }
 
+// ESConfig holds Elasticsearch configuration
+type ESConfig struct {
+	Host     string
+	Port     string
+	User     string
+	Password string
+	Index    string
+	Enabled  bool
+}
+
 // Logger provides structured JSON logging for Elasticsearch
 type Logger struct {
 	serviceName string
 	podName     string
 	namespace   string
+	esClient    *elasticsearch.Client
+	esConfig    ESConfig
 }
 
-// NewLogger creates a new structured logger
+// NewLogger creates a new structured logger without Elasticsearch
 func NewLogger(serviceName string) *Logger {
 	return &Logger{
 		serviceName: serviceName,
 		podName:     os.Getenv("POD_NAME"),
 		namespace:   os.Getenv("POD_NAMESPACE"),
+		esConfig:    ESConfig{Enabled: false},
 	}
+}
+
+// NewLoggerWithES creates a new structured logger with Elasticsearch support
+func NewLoggerWithES(serviceName string, esConfig ESConfig) *Logger {
+	logger := &Logger{
+		serviceName: serviceName,
+		podName:     os.Getenv("POD_NAME"),
+		namespace:   os.Getenv("POD_NAMESPACE"),
+		esConfig:    esConfig,
+	}
+
+	if esConfig.Enabled && esConfig.Host != "" {
+		if client, err := createESClient(esConfig); err == nil {
+			logger.esClient = client
+		} else {
+			fmt.Printf(`{"severity":"WARN","message":"Failed to initialize Elasticsearch client: %s","component":"logger"}%s`, err.Error(), "\n")
+		}
+	}
+
+	return logger
+}
+
+// createESClient creates and configures an Elasticsearch client
+func createESClient(config ESConfig) (*elasticsearch.Client, error) {
+	// Build the URL
+	protocol := "https"
+	if config.Port == "80" {
+		protocol = "http"
+	}
+	url := fmt.Sprintf("%s://%s:%s", protocol, config.Host, config.Port)
+
+	cfg := elasticsearch.Config{
+		Addresses: []string{url},
+		Transport: &http.Transport{
+			TLSClientConfig: &tls.Config{
+				InsecureSkipVerify: true, // For AWS ES domains
+			},
+		},
+	}
+
+	// Add authentication if provided
+	if config.User != "" && config.Password != "" {
+		cfg.Username = config.User
+		cfg.Password = config.Password
+	}
+
+	return elasticsearch.NewClient(cfg)
 }
 
 // Info logs an informational message
@@ -124,7 +189,54 @@ func (l *Logger) log(severity, component, message, remoteAddr, errorDetails stri
 		fmt.Printf(`{"severity":"%s","message":"JSON marshal error: %s","error":"%s"}%s`, "ERROR", err.Error(), entry.Message, "\n")
 		return
 	}
+
+	// Always output to stdout (for existing functionality and container logs)
 	fmt.Println(string(jsonData))
+
+	// Also send to Elasticsearch if client is available
+	if l.esClient != nil && l.esConfig.Enabled {
+		l.sendToElasticsearch(entry)
+	}
+}
+
+// sendToElasticsearch sends the log entry to Elasticsearch
+func (l *Logger) sendToElasticsearch(entry LogEntry) {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+
+	jsonData, err := json.Marshal(entry)
+	if err != nil {
+		// Log error but don't fail the main logging
+		fmt.Printf(`{"severity":"ERROR","message":"Failed to marshal log entry for ES: %s","component":"logger"}%s`, err.Error(), "\n")
+		return
+	}
+
+	// Use the configured index
+	index := l.esConfig.Index
+	if index == "" {
+		index = "rca-e2e-logs"
+	}
+
+	// Send to Elasticsearch
+	res, err := l.esClient.Index(
+		index,
+		strings.NewReader(string(jsonData)),
+		l.esClient.Index.WithContext(ctx),
+		l.esClient.Index.WithDocumentID(entry.LogID),
+		l.esClient.Index.WithRefresh("true"),
+	)
+
+	if err != nil {
+		// Log error but don't fail the main logging
+		fmt.Printf(`{"severity":"ERROR","message":"Failed to send log to Elasticsearch: %s","component":"logger"}%s`, err.Error(), "\n")
+		return
+	}
+	defer res.Body.Close()
+
+	if res.IsError() {
+		// Log error but don't fail the main logging
+		fmt.Printf(`{"severity":"ERROR","message":"Elasticsearch returned error: %s","component":"logger"}%s`, res.Status(), "\n")
+	}
 }
 
 // getServiceNameOrDefault returns SERVICE_NAME env var or fallback default
@@ -141,6 +253,11 @@ var defaultLogger *Logger = NewLogger(getServiceNameOrDefault())
 // InitWithServiceName initializes the default logger with service name from config
 func InitWithServiceName(serviceName string) {
 	defaultLogger = NewLogger(serviceName)
+}
+
+// InitWithServiceNameAndES initializes the default logger with service name and Elasticsearch config
+func InitWithServiceNameAndES(serviceName string, esConfig ESConfig) {
+	defaultLogger = NewLoggerWithES(serviceName, esConfig)
 }
 
 // Package-level logging functions that delegate to the default logger
