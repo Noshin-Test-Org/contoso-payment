@@ -1,10 +1,11 @@
-module github.com/example/rca-e2e-app
+module github.com/xfabric-sec/terraform-rca-e2e/app
 
 go 1.22.2
 
 require (
 	cloud.google.com/go/storage v1.30.1
 	github.com/go-chi/chi/v5 v5.0.12
+	github.com/google/uuid v1.3.0
 	github.com/lib/pq v1.10.9
 	github.com/prometheus/client_golang v1.19.1
 	google.golang.org/api v0.126.0
@@ -21,7 +22,6 @@ require (
 	github.com/golang/protobuf v1.5.3 // indirect
 	github.com/google/go-cmp v0.6.0 // indirect
 	github.com/google/s2a-go v0.1.4 // indirect
-	github.com/google/uuid v1.3.0 // indirect
 	github.com/googleapis/enterprise-certificate-proxy v0.2.3 // indirect
 	github.com/googleapis/gax-go/v2 v2.11.0 // indirect
 	github.com/prometheus/client_model v0.5.0 // indirect

@@ -10,8 +10,8 @@ import (
 	"cloud.google.com/go/storage"
 	"google.golang.org/api/option"
 
-	"github.com/example/rca-e2e-app/config"
-	"github.com/example/rca-e2e-app/domain"
+	"github.com/xfabric-sec/terraform-rca-e2e/app/common"
+	"github.com/xfabric-sec/terraform-rca-e2e/app/config"
 )
 
 // GCSService handles Google Cloud Storage operations
@@ -43,9 +43,9 @@ func NewGCSService(ctx context.Context, cfg *config.GCSConfig) (*GCSService, err
 }
 
 // SavePaymentResponse saves payment processing response to GCS and returns the file reference
-func (s *GCSService) SavePaymentResponse(ctx context.Context, payment *domain.Payment) (string, error) {
+func (s *GCSService) SavePaymentResponse(ctx context.Context, payment *common.Payment) (string, error) {
 	// Create payment response data
-	responseData := map[string]interface{}{
+	responseData := map[string]any{
 		"payment_id":         payment.ID,
 		"amount":             payment.Amount,
 		"currency":           payment.Currency,
@@ -60,7 +60,7 @@ func (s *GCSService) SavePaymentResponse(ctx context.Context, payment *domain.Pa
 	// Marshal to JSON
 	jsonData, err := json.MarshalIndent(responseData, "", "  ")
 	if err != nil {
-		return "", domain.NewInternalError("failed to marshal payment response", err.Error())
+		return "", common.NewInternalError("failed to marshal payment response", err.Error())
 	}
 
 	// Generate object name
@@ -84,13 +84,13 @@ func (s *GCSService) SavePaymentResponse(ctx context.Context, payment *domain.Pa
 
 	// Write data
 	if _, err := writer.Write(jsonData); err != nil {
-		writer.Close()
-		return "", domain.NewInternalError("failed to write to GCS", err.Error())
+		_ = writer.Close()
+		return "", common.NewInternalError("failed to write to GCS", err.Error())
 	}
 
 	// Close writer
 	if err := writer.Close(); err != nil {
-		return "", domain.NewInternalError("failed to close GCS writer", err.Error())
+		return "", common.NewInternalError("failed to close GCS writer", err.Error())
 	}
 
 	// Generate the full GCS path for database storage
@@ -109,7 +109,7 @@ func (s *GCSService) Close() error {
 }
 
 // generateObjectName generates a unique object name for a payment
-func (s *GCSService) generateObjectName(payment *domain.Payment) string {
+func (s *GCSService) generateObjectName(payment *common.Payment) string {
 	timestamp := payment.CreatedAt.Format("2006/01/02")
 	return fmt.Sprintf("%s/%s/payment_%d_%s.json",
 		s.config.PaymentResponsePath,

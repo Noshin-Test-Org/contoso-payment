@@ -1,4 +1,4 @@
-package domain
+package common
 
 import (
 	"time"
@@ -16,23 +16,23 @@ const (
 
 // Payment represents a payment record
 type Payment struct {
-	ID                int64                  `json:"id" db:"id"`
-	Amount            int64                  `json:"amount" db:"amount"` // Amount in cents
-	Currency          string                 `json:"currency" db:"currency"`
-	Status            PaymentStatus          `json:"status" db:"status"`
-	ProcessorResponse map[string]interface{} `json:"processor_response" db:"processor_response"`
-	Metadata          map[string]interface{} `json:"metadata" db:"metadata"`
-	GCSFileReference  string                 `json:"gcs_file_reference,omitempty" db:"gcs_file_reference"`
-	CreatedAt         time.Time              `json:"created_at" db:"created_at"`
-	UpdatedAt         time.Time              `json:"updated_at" db:"updated_at"`
+	ID                int64          `json:"id" db:"id"`
+	Amount            int64          `json:"amount" db:"amount"` // Amount in cents
+	Currency          string         `json:"currency" db:"currency"`
+	Status            PaymentStatus  `json:"status" db:"status"`
+	ProcessorResponse map[string]any `json:"processor_response" db:"processor_response"`
+	Metadata          map[string]any `json:"metadata" db:"metadata"`
+	GCSFileReference  string         `json:"gcs_file_reference,omitempty" db:"gcs_file_reference"`
+	CreatedAt         time.Time      `json:"created_at" db:"created_at"`
+	UpdatedAt         time.Time      `json:"updated_at" db:"updated_at"`
 }
 
 // PaymentRequest represents a payment request
 type PaymentRequest struct {
-	Amount      int64                  `json:"amount" validate:"required,min=1"`
-	Currency    string                 `json:"currency" validate:"required,len=3"`
-	Description string                 `json:"description,omitempty"`
-	Metadata    map[string]interface{} `json:"metadata,omitempty"`
+	Amount      int64          `json:"amount" validate:"required,min=1"`
+	Currency    string         `json:"currency" validate:"required,len=3"`
+	Description string         `json:"description,omitempty"`
+	Metadata    map[string]any `json:"metadata,omitempty"`
 }
 
 // PaymentResponse represents a payment response
@@ -46,18 +46,18 @@ type PaymentResponse struct {
 
 // ProcessorRequest represents a request to the payment processor
 type ProcessorRequest struct {
-	Amount      int64                  `json:"amount"`
-	Currency    string                 `json:"currency"`
-	Description string                 `json:"description,omitempty"`
-	Metadata    map[string]interface{} `json:"metadata,omitempty"`
+	Amount      int64          `json:"amount"`
+	Currency    string         `json:"currency"`
+	Description string         `json:"description,omitempty"`
+	Metadata    map[string]any `json:"metadata,omitempty"`
 }
 
 // ProcessorResponse represents a response from the payment processor
 type ProcessorResponse struct {
-	TransactionID string                 `json:"transaction_id"`
-	Status        string                 `json:"status"`
-	Message       string                 `json:"message"`
-	Data          map[string]interface{} `json:"data,omitempty"`
+	TransactionID string         `json:"transaction_id"`
+	Status        string         `json:"status"`
+	Message       string         `json:"message"`
+	Data          map[string]any `json:"data,omitempty"`
 }
 
 // IsValid checks if the payment request is valid

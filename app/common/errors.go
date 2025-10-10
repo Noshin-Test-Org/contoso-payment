@@ -1,4 +1,4 @@
-package domain
+package common
 
 import "fmt"
 
@@ -13,14 +13,14 @@ const (
 	ErrorTypeInternal   ErrorType = "internal"
 )
 
-// DomainError represents a domain-specific error
-type DomainError struct {
+// Error represents a common-specific error
+type Error struct {
 	Type    ErrorType `json:"type"`
 	Message string    `json:"message"`
 	Details string    `json:"details,omitempty"`
 }
 
-func (e *DomainError) Error() string {
+func (e *Error) Error() string {
 	if e.Details != "" {
 		return fmt.Sprintf("%s: %s (%s)", e.Type, e.Message, e.Details)
 	}
@@ -28,24 +28,24 @@ func (e *DomainError) Error() string {
 }
 
 // NewValidationError creates a new validation error
-func NewValidationError(message string) *DomainError {
-	return &DomainError{
+func NewValidationError(message string) *Error {
+	return &Error{
 		Type:    ErrorTypeValidation,
 		Message: message,
 	}
 }
 
 // NewNotFoundError creates a new not found error
-func NewNotFoundError(resource string) *DomainError {
-	return &DomainError{
+func NewNotFoundError(resource string) *Error {
+	return &Error{
 		Type:    ErrorTypeNotFound,
 		Message: fmt.Sprintf("%s not found", resource),
 	}
 }
 
 // NewDatabaseError creates a new database error
-func NewDatabaseError(message string, details string) *DomainError {
-	return &DomainError{
+func NewDatabaseError(message string, details string) *Error {
+	return &Error{
 		Type:    ErrorTypeDatabase,
 		Message: message,
 		Details: details,
@@ -53,8 +53,8 @@ func NewDatabaseError(message string, details string) *DomainError {
 }
 
 // NewProcessorError creates a new processor error
-func NewProcessorError(message string, details string) *DomainError {
-	return &DomainError{
+func NewProcessorError(message string, details string) *Error {
+	return &Error{
 		Type:    ErrorTypeProcessor,
 		Message: message,
 		Details: details,
@@ -62,8 +62,8 @@ func NewProcessorError(message string, details string) *DomainError {
 }
 
 // NewInternalError creates a new internal error
-func NewInternalError(message string, details string) *DomainError {
-	return &DomainError{
+func NewInternalError(message string, details string) *Error {
+	return &Error{
 		Type:    ErrorTypeInternal,
 		Message: message,
 		Details: details,

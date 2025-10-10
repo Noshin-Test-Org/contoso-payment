@@ -3,10 +3,11 @@ package repository
 import (
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"time"
 
-	"github.com/example/rca-e2e-app/domain"
 	"github.com/lib/pq"
+	"github.com/xfabric-sec/terraform-rca-e2e/app/common"
 )
 
 // PaymentRepository handles payment database operations
@@ -19,21 +20,55 @@ func NewPaymentRepository(db *sql.DB) *PaymentRepository {
 	return &PaymentRepository{db: db}
 }
 
+// marshalJSON marshals payment JSON fields and returns the JSON bytes
+func (r *PaymentRepository) marshalJSON(processorResponse, metadata map[string]any) ([]byte, []byte, error) {
+	processorResponseJSON, err := json.Marshal(processorResponse)
+	if err != nil {
+		return nil, nil, common.NewDatabaseError("failed to marshal processor response", err.Error())
+	}
+
+	metadataJSON, err := json.Marshal(metadata)
+	if err != nil {
+		return nil, nil, common.NewDatabaseError("failed to marshal metadata", err.Error())
+	}
+
+	return processorResponseJSON, metadataJSON, nil
+}
+
+// unmarshalJSON unmarshals JSON fields into payment struct
+func (r *PaymentRepository) unmarshalJSON(payment *common.Payment, processorResponseJSON, metadataJSON []byte) error {
+	if len(processorResponseJSON) > 0 {
+		if err := json.Unmarshal(processorResponseJSON, &payment.ProcessorResponse); err != nil {
+			return common.NewDatabaseError("failed to unmarshal processor response", err.Error())
+		}
+	}
+
+	if len(metadataJSON) > 0 {
+		if err := json.Unmarshal(metadataJSON, &payment.Metadata); err != nil {
+			return common.NewDatabaseError("failed to unmarshal metadata", err.Error())
+		}
+	}
+
+	return nil
+}
+
+// setGCSFileReference sets the GCS file reference if valid
+func (r *PaymentRepository) setGCSFileReference(payment *common.Payment, gcsFileReference sql.NullString) {
+	if gcsFileReference.Valid {
+		payment.GCSFileReference = gcsFileReference.String
+	}
+}
+
 // Create inserts a new payment record
-func (r *PaymentRepository) Create(payment *domain.Payment) error {
+func (r *PaymentRepository) Create(payment *common.Payment) error {
 	query := `
 		INSERT INTO payments (amount, currency, status, processor_response, metadata, gcs_file_reference, created_at, updated_at)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
 		RETURNING id`
 
-	processorResponseJSON, err := json.Marshal(payment.ProcessorResponse)
+	processorResponseJSON, metadataJSON, err := r.marshalJSON(payment.ProcessorResponse, payment.Metadata)
 	if err != nil {
-		return domain.NewDatabaseError("failed to marshal processor response", err.Error())
-	}
-
-	metadataJSON, err := json.Marshal(payment.Metadata)
-	if err != nil {
-		return domain.NewDatabaseError("failed to marshal metadata", err.Error())
+		return err
 	}
 
 	err = r.db.QueryRow(
@@ -49,23 +84,24 @@ func (r *PaymentRepository) Create(payment *domain.Payment) error {
 	).Scan(&payment.ID)
 
 	if err != nil {
-		if pqErr, ok := err.(*pq.Error); ok {
-			return domain.NewDatabaseError("failed to create payment", pqErr.Message)
+		var pqErr *pq.Error
+		if errors.As(err, &pqErr) {
+			return common.NewDatabaseError("failed to create payment", pqErr.Message)
 		}
-		return domain.NewDatabaseError("failed to create payment", err.Error())
+		return common.NewDatabaseError("failed to create payment", err.Error())
 	}
 
 	return nil
 }
 
 // GetByID retrieves a payment by ID
-func (r *PaymentRepository) GetByID(id int64) (*domain.Payment, error) {
+func (r *PaymentRepository) GetByID(id int64) (*common.Payment, error) {
 	query := `
 		SELECT id, amount, currency, status, processor_response, metadata, gcs_file_reference, created_at, updated_at
 		FROM payments
 		WHERE id = $1`
 
-	var payment domain.Payment
+	var payment common.Payment
 	var processorResponseJSON, metadataJSON []byte
 	var gcsFileReference sql.NullString
 
@@ -82,46 +118,31 @@ func (r *PaymentRepository) GetByID(id int64) (*domain.Payment, error) {
 	)
 
 	if err != nil {
-		if err == sql.ErrNoRows {
-			return nil, domain.NewNotFoundError("payment")
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, common.NewNotFoundError("payment")
 		}
-		return nil, domain.NewDatabaseError("failed to get payment", err.Error())
+		return nil, common.NewDatabaseError("failed to get payment", err.Error())
 	}
 
-	if gcsFileReference.Valid {
-		payment.GCSFileReference = gcsFileReference.String
-	}
+	r.setGCSFileReference(&payment, gcsFileReference)
 
-	if len(processorResponseJSON) > 0 {
-		if err := json.Unmarshal(processorResponseJSON, &payment.ProcessorResponse); err != nil {
-			return nil, domain.NewDatabaseError("failed to unmarshal processor response", err.Error())
-		}
-	}
-
-	if len(metadataJSON) > 0 {
-		if err := json.Unmarshal(metadataJSON, &payment.Metadata); err != nil {
-			return nil, domain.NewDatabaseError("failed to unmarshal metadata", err.Error())
-		}
+	if err := r.unmarshalJSON(&payment, processorResponseJSON, metadataJSON); err != nil {
+		return nil, err
 	}
 
 	return &payment, nil
 }
 
 // Update updates a payment record
-func (r *PaymentRepository) Update(payment *domain.Payment) error {
+func (r *PaymentRepository) Update(payment *common.Payment) error {
 	query := `
 		UPDATE payments
 		SET status = $2, processor_response = $3, metadata = $4, gcs_file_reference = $5, updated_at = $6
 		WHERE id = $1`
 
-	processorResponseJSON, err := json.Marshal(payment.ProcessorResponse)
+	processorResponseJSON, metadataJSON, err := r.marshalJSON(payment.ProcessorResponse, payment.Metadata)
 	if err != nil {
-		return domain.NewDatabaseError("failed to marshal processor response", err.Error())
-	}
-
-	metadataJSON, err := json.Marshal(payment.Metadata)
-	if err != nil {
-		return domain.NewDatabaseError("failed to marshal metadata", err.Error())
+		return err
 	}
 
 	payment.UpdatedAt = time.Now()
@@ -137,26 +158,27 @@ func (r *PaymentRepository) Update(payment *domain.Payment) error {
 	)
 
 	if err != nil {
-		if pqErr, ok := err.(*pq.Error); ok {
-			return domain.NewDatabaseError("failed to update payment", pqErr.Message)
+		var pqErr *pq.Error
+		if errors.As(err, &pqErr) {
+			return common.NewDatabaseError("failed to update payment", pqErr.Message)
 		}
-		return domain.NewDatabaseError("failed to update payment", err.Error())
+		return common.NewDatabaseError("failed to update payment", err.Error())
 	}
 
 	rowsAffected, err := result.RowsAffected()
 	if err != nil {
-		return domain.NewDatabaseError("failed to get rows affected", err.Error())
+		return common.NewDatabaseError("failed to get rows affected", err.Error())
 	}
 
 	if rowsAffected == 0 {
-		return domain.NewNotFoundError("payment")
+		return common.NewNotFoundError("payment")
 	}
 
 	return nil
 }
 
 // List retrieves payments with pagination
-func (r *PaymentRepository) List(limit, offset int) ([]*domain.Payment, error) {
+func (r *PaymentRepository) List(limit, offset int) ([]*common.Payment, error) {
 	query := `
 		SELECT id, amount, currency, status, processor_response, metadata, gcs_file_reference, created_at, updated_at
 		FROM payments
@@ -165,14 +187,16 @@ func (r *PaymentRepository) List(limit, offset int) ([]*domain.Payment, error) {
 
 	rows, err := r.db.Query(query, limit, offset)
 	if err != nil {
-		return nil, domain.NewDatabaseError("failed to list payments", err.Error())
+		return nil, common.NewDatabaseError("failed to list payments", err.Error())
 	}
-	defer rows.Close()
+	defer func(rows *sql.Rows) {
+		_ = rows.Close()
+	}(rows)
 
-	var payments []*domain.Payment
+	var payments []*common.Payment
 
 	for rows.Next() {
-		var payment domain.Payment
+		var payment common.Payment
 		var processorResponseJSON, metadataJSON []byte
 		var gcsFileReference sql.NullString
 
@@ -189,30 +213,20 @@ func (r *PaymentRepository) List(limit, offset int) ([]*domain.Payment, error) {
 		)
 
 		if err != nil {
-			return nil, domain.NewDatabaseError("failed to scan payment", err.Error())
+			return nil, common.NewDatabaseError("failed to scan payment", err.Error())
 		}
 
-		if gcsFileReference.Valid {
-			payment.GCSFileReference = gcsFileReference.String
-		}
+		r.setGCSFileReference(&payment, gcsFileReference)
 
-		if len(processorResponseJSON) > 0 {
-			if err := json.Unmarshal(processorResponseJSON, &payment.ProcessorResponse); err != nil {
-				return nil, domain.NewDatabaseError("failed to unmarshal processor response", err.Error())
-			}
-		}
-
-		if len(metadataJSON) > 0 {
-			if err := json.Unmarshal(metadataJSON, &payment.Metadata); err != nil {
-				return nil, domain.NewDatabaseError("failed to unmarshal metadata", err.Error())
-			}
+		if err := r.unmarshalJSON(&payment, processorResponseJSON, metadataJSON); err != nil {
+			return nil, err
 		}
 
 		payments = append(payments, &payment)
 	}
 
 	if err := rows.Err(); err != nil {
-		return nil, domain.NewDatabaseError("failed to iterate payments", err.Error())
+		return nil, common.NewDatabaseError("failed to iterate payments", err.Error())
 	}
 
 	return payments, nil

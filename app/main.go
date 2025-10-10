@@ -4,7 +4,6 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
-	"log"
 	"net/http"
 	"time"
 
@@ -13,106 +12,141 @@ import (
 	_ "github.com/lib/pq"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
 
-	"github.com/example/rca-e2e-app/config"
-	"github.com/example/rca-e2e-app/handler"
-	"github.com/example/rca-e2e-app/metrics"
-	"github.com/example/rca-e2e-app/repository"
-	"github.com/example/rca-e2e-app/service"
+	"github.com/xfabric-sec/terraform-rca-e2e/app/config"
+	"github.com/xfabric-sec/terraform-rca-e2e/app/handler"
+	"github.com/xfabric-sec/terraform-rca-e2e/app/logging"
+	"github.com/xfabric-sec/terraform-rca-e2e/app/metrics"
+	"github.com/xfabric-sec/terraform-rca-e2e/app/repository"
+	"github.com/xfabric-sec/terraform-rca-e2e/app/service"
 )
 
 func main() {
+	logging.Info("startup", "Starting RCA E2E Payment Service", nil)
+
 	// Load configuration
 	cfg := config.Load()
+	logging.Info("config", "Configuration loaded", map[string]any{
+		"server_port": cfg.Server.Port,
+		"db_host":     cfg.Database.Host,
+		"db_port":     cfg.Database.Port,
+		"db_name":     cfg.Database.Database,
+		"gcs_bucket":  cfg.GCS.BucketName,
+		"gcs_project": cfg.GCS.ProjectID,
+	})
 
 	// Initialize metrics
 	metrics.Init()
+
+	// Initialize logging with service name from config
+	logging.InitWithServiceName(cfg.ServiceName)
+	logging.Info("metrics", "Prometheus metrics initialized successfully", nil)
 
 	// Initialize database
 	db := mustInitDB(cfg)
 	defer func() {
 		if db != nil {
+			logging.Info("database", "Closing database connection", nil)
 			_ = db.Close()
 		}
 	}()
+	logging.Info("database", "Database connection established successfully", nil)
 
 	// Run database migrations
+	logging.Info("migration", "Running database migrations", nil)
 	if err := repository.RunMigrations(db); err != nil {
-		log.Fatalf("failed to run migrations: %v", err)
+		logging.FatalWithDetails("migration", "Failed to run migrations", err.Error(), nil)
 	}
+	logging.Info("migration", "Database migrations completed successfully", nil)
 
 	// Initialize repositories
+	logging.Info("repository", "Initializing payment repository", nil)
 	paymentRepo := repository.NewPaymentRepository(db)
 
 	// Initialize services
+	logging.Info("service", "Initializing payment processor service", nil)
 	processor := service.NewPaymentProcessor(&cfg.Payment)
 
 	// Initialize GCS service (optional, gracefully handle errors)
 	var gcsService *service.GCSService
 	if cfg.GCS.BucketName != "" {
+		logging.Info("gcs", "Initializing GCS service", map[string]any{"bucket": cfg.GCS.BucketName})
 		var err error
 		gcsService, err = service.NewGCSService(context.Background(), &cfg.GCS)
 		if err != nil {
-			log.Printf("WARNING: Failed to initialize GCS service: %v", err)
-			log.Printf("Payment responses will not be saved to GCS")
+			logging.ErrorWithDetails("gcs", "Failed to initialize GCS service", err.Error(), map[string]any{
+				"bucket": cfg.GCS.BucketName,
+			})
 		} else {
 			// Test GCS connection
 			if err := gcsService.TestConnection(context.Background()); err != nil {
-				log.Printf("WARNING: GCS connection test failed: %v", err)
-				log.Printf("Payment responses may not be saved correctly")
+				logging.ErrorWithDetails("gcs", "GCS connection test failed", err.Error(), map[string]any{
+					"bucket": cfg.GCS.BucketName,
+				})
+			} else {
+				logging.Info("gcs", "GCS service initialized and tested successfully", nil)
 			}
 		}
 	} else {
-		log.Printf("INFO: GCS bucket not configured, payment responses will not be saved to GCS")
+		logging.Info("gcs", "GCS bucket not configured, payment responses will not be saved to GCS", nil)
 	}
 
-	paymentService := service.NewPaymentService(paymentRepo, processor, gcsService)
+	logging.Info("service", "Initializing payment service", nil)
+	paymentService := service.NewPaymentService(paymentRepo, processor, gcsService, cfg.ServiceName)
 
 	// Ensure GCS client is closed on shutdown
 	defer func() {
 		if gcsService != nil {
+			logging.Info("gcs", "Closing GCS service connection", nil)
 			_ = gcsService.Close()
 		}
 	}()
 
 	// Initialize handlers
+	logging.Info("handler", "Initializing payment HTTP handlers", nil)
 	paymentHandler := handler.NewPaymentHandler(paymentService)
 
 	// Setup router
+	logging.Info("router", "Setting up HTTP router and middleware", nil)
 	router := chi.NewRouter()
 
 	// Middleware
-	router.Use(middleware.Logger)
 	router.Use(middleware.Recoverer)
 	router.Use(middleware.Timeout(60 * time.Second))
 
 	// Health check endpoint
 	router.Get("/healthz", func(w http.ResponseWriter, r *http.Request) {
+		logging.InfoWithAddr("health", "Health check request", r.RemoteAddr, nil)
+		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusOK)
-		_, _ = w.Write([]byte("ok"))
+		_, _ = w.Write([]byte(`{"status":"ok","service":"rca-e2e-payment-service"}`))
 	})
 
 	// Metrics endpoint
 	router.Handle("/metrics", promhttp.Handler())
 
 	// Payment endpoints
+	logging.Info("router", "Registering payment API endpoints", nil)
 	router.Post("/make-payment", paymentHandler.MakePayment)
 	router.Get("/payments/{id}", paymentHandler.GetPayment)
 	router.Get("/payments", paymentHandler.ListPayments)
-	router.Get("/payments/{id}/gcs-response", paymentHandler.GetPaymentResponseFromGCS)
-
-	// Start database health checker
-	go func() {
-		for {
-			checkDB(db)
-			time.Sleep(15 * time.Second)
-		}
-	}()
 
 	// Start server
 	addr := ":" + cfg.Server.Port
-	log.Printf("Payment service starting on %s", addr)
+	logging.Info("server", "Payment service ready", map[string]any{
+		"address": addr,
+		"endpoints": []string{
+			"POST /make-payment - Process new payment",
+			"GET /payments - List payments",
+			"GET /payments/{id} - Get payment details",
+			"GET /healthz - Health check",
+			"GET /metrics - Prometheus metrics",
+		},
+	})
+
 	if err := http.ListenAndServe(addr, router); err != nil {
-		log.Fatalf("server error: %v", err)
+		logging.FatalWithDetails("server", "Payment service failed to start", err.Error(), map[string]any{
+			"address": addr,
+		})
 	}
 }
 
@@ -128,33 +162,16 @@ func mustInitDB(cfg *config.Config) *sql.DB {
 
 	db, err := sql.Open("postgres", dsn)
 	if err != nil {
-		metrics.DBUp.Set(0)
-		log.Printf("ERROR: Unable to open DB: %v", err)
-		return nil
+		logging.FatalWithDetails("database", "Failed to open database connection", err.Error(), nil)
 	}
 
-	if err := db.Ping(); err != nil {
-		metrics.DBUp.Set(0)
-		log.Printf("ERROR: Unable to connect to DB: %v", err)
-	} else {
-		metrics.DBUp.Set(1)
-		log.Printf("INFO: Connected to database")
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+
+	if err := db.PingContext(ctx); err != nil {
+		logging.FatalWithDetails("database", "Failed to connect to database", err.Error(), nil)
 	}
 
+	logging.Info("database", "Database connection established successfully", nil)
 	return db
-}
-
-func checkDB(db *sql.DB) {
-	if db == nil {
-		metrics.DBUp.Set(0)
-		return
-	}
-
-	if err := db.Ping(); err != nil {
-		metrics.DBUp.Set(0)
-		log.Printf("ERROR: DB ping failed: %v", err)
-		return
-	}
-
-	metrics.DBUp.Set(1)
 }
