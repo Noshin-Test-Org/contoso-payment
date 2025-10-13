@@ -1,10 +1,7 @@
 #!/bin/bash
-
-# Database Failure Alert Test
-echo "🔥 Database Failure Alert Test"
-echo "=============================="
-
 APP_URL="http://localhost:8080"
+
+echo "🔥 Database Failure Alert Test"
 
 # Cleanup function to ensure database is started on exit
 cleanup() {
@@ -23,8 +20,10 @@ get_metrics() {
 
 # Function to check if database instance is stopped
 check_db_stopped() {
-    local status=$(gcloud sql instances describe rca-e2e-staging-db-d140 --format="value(settings.activationPolicy)" 2>/dev/null)
-    local state=$(gcloud sql instances describe rca-e2e-staging-db-d140 --format="value(state)" 2>/dev/null)
+    local status
+    local state
+    status=$(gcloud sql instances describe rca-e2e-staging-db-d140 --format="value(settings.activationPolicy)" 2>/dev/null)
+    state=$(gcloud sql instances describe rca-e2e-staging-db-d140 --format="value(state)" 2>/dev/null)
     
     if [[ "$status" == "NEVER" && "$state" == "STOPPED" ]]; then
         return 0  # Database is stopped
@@ -53,16 +52,23 @@ echo "📊 Initial State:"
 get_metrics
 
 echo ""
-echo "🔽 Step 1: Stopping CloudSQL database instance to simulate database failure..."
-gcloud sql instances patch rca-e2e-staging-db-d140 --activation-policy=NEVER --quiet
-
-echo "⏰ Waiting 60 seconds for database to be fully stopped..."
-sleep 60
-
-if ! wait_for_db_stopped; then
-    echo "❌ Database instance may not be fully stopped, but proceeding with test..."
+echo "🔍 Step 1: Checking database status..."
+if check_db_stopped; then
+    echo "✅ Database is already stopped - proceeding directly to payment requests"
 else
-    echo "✅ Database confirmed stopped - ready for payment failure test"
+    echo "🔽 Database is running - stopping CloudSQL database instance to simulate database failure..."
+    gcloud sql instances patch rca-e2e-staging-db-d140 --activation-policy=NEVER --quiet
+    
+    echo "⏰ Waiting 60 seconds for database to be fully stopped..."
+    sleep 60
+    
+    # Verify database is stopped before proceeding
+    echo "🔍 Verifying database is fully stopped before testing..."
+    if ! wait_for_db_stopped; then
+        echo "❌ Database instance may not be fully stopped, but proceeding with test..."
+    else
+        echo "✅ Database confirmed stopped - ready for payment failure test"
+    fi
 fi
 
 echo ""
@@ -90,14 +96,14 @@ echo ""
 echo "💡 Alert should trigger if >2 failures occurred"
 echo ""
 
-read -p "📋 Ready to restore database? (y/N): " restore_confirm
+read -rp "📋 Ready to restore database? (y/N): " restore_confirm
 if [[ $restore_confirm == [yY] ]]; then
     echo ""
     echo "🔼 Step 3: Starting CloudSQL database instance..."
     gcloud sql instances patch rca-e2e-staging-db-d140 --activation-policy=ALWAYS --quiet
     
     echo "⏰ Waiting for database to start..."
-    sleep 30
+    sleep 60
     echo "✅ Database restore initiated!"
 else
     echo ""
