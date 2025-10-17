@@ -71,6 +71,21 @@ module "storage" {
   labels         = local.common_labels
 }
 
+# Pub/Sub Module
+module "pubsub" {
+  count  = var.enable_pubsub ? 1 : 0
+  source = "../../modules/pubsub"
+
+  project_id            = var.project_id
+  topic_name            = "${local.name_prefix}-topic"
+  subscription_name     = "${local.name_prefix}-subscription"
+  app_name              = var.app_name
+  environment           = var.environment
+  service_account_email = module.iam[0].service_account_email
+
+  labels = local.common_labels
+}
+
 # Application Module
 module "application" {
   count  = var.enable_k8s ? 1 : 0
@@ -100,6 +115,13 @@ module "application" {
     bucket_name     = var.enable_storage ? module.storage[0].bucket_name : ""
     bucket_location = var.region
     project_id      = var.project_id
+  }
+
+  # Pub/Sub environment - using values from pubsub module
+  pubsub_env = {
+    topic_name        = var.enable_pubsub ? module.pubsub[0].topic_name : ""
+    subscription_name = var.enable_pubsub ? module.pubsub[0].subscription_name : ""
+    project_id        = var.project_id
   }
 
   # Elasticsearch environment - using values from terraform.tfvars

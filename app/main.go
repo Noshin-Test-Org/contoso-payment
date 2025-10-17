@@ -26,12 +26,16 @@ func main() {
 	// Load configuration
 	cfg := config.Load()
 	logging.Info("config", "Configuration loaded", map[string]any{
-		"server_port": cfg.Server.Port,
-		"db_host":     cfg.Database.Host,
-		"db_port":     cfg.Database.Port,
-		"db_name":     cfg.Database.Database,
-		"gcs_bucket":  cfg.GCS.BucketName,
-		"gcs_project": cfg.GCS.ProjectID,
+		"server_port":    cfg.Server.Port,
+		"db_host":        cfg.Database.Host,
+		"db_port":        cfg.Database.Port,
+		"db_name":        cfg.Database.Database,
+		"gcs_bucket":     cfg.GCS.BucketName,
+		"gcs_project":    cfg.GCS.ProjectID,
+		"pubsub_topic":   cfg.PubSub.TopicName,
+		"pubsub_sub":     cfg.PubSub.SubscriptionName,
+		"pubsub_project": cfg.PubSub.ProjectID,
+		"pubsub_enabled": cfg.PubSub.Enabled,
 	})
 
 	// Initialize metrics
@@ -98,14 +102,60 @@ func main() {
 		logging.Info("gcs", "GCS bucket not configured, payment responses will not be saved to GCS", nil)
 	}
 
+	// Initialize Pub/Sub service (optional, gracefully handle errors)
+	var pubsubService *service.PubSubService
+	if cfg.PubSub.Enabled {
+		logging.Info("pubsub", "Initializing Pub/Sub service", map[string]any{
+			"topic_name":        cfg.PubSub.TopicName,
+			"subscription_name": cfg.PubSub.SubscriptionName,
+			"project_id":        cfg.PubSub.ProjectID,
+		})
+		var err error
+		pubsubService, err = service.NewPubSubService(context.Background(), &cfg.PubSub)
+		if err != nil {
+			logging.WarnWithDetails("pubsub", "Failed to initialize Pub/Sub service", err.Error(), map[string]any{
+				"topic_name":        cfg.PubSub.TopicName,
+				"subscription_name": cfg.PubSub.SubscriptionName,
+			})
+		} else {
+			// Test Pub/Sub connection
+			if err := pubsubService.TestConnection(context.Background()); err != nil {
+				logging.WarnWithDetails("pubsub", "Pub/Sub connection test failed", err.Error(), map[string]any{
+					"topic_name":        cfg.PubSub.TopicName,
+					"subscription_name": cfg.PubSub.SubscriptionName,
+				})
+			} else {
+				logging.Info("pubsub", "Pub/Sub service initialized and tested successfully", nil)
+
+				// Send test message on startup
+				if err := pubsubService.SendTestMessage(context.Background(), cfg.ServiceName); err != nil {
+					logging.WarnWithDetails("pubsub", "Failed to send test message", err.Error(), nil)
+				}
+
+				// Start message consumer in a goroutine
+				go func() {
+					if err := pubsubService.StartMessageConsumer(context.Background(), cfg.ServiceName); err != nil {
+						logging.ErrorWithDetails("pubsub", "Message consumer failed", err.Error(), nil)
+					}
+				}()
+			}
+		}
+	} else {
+		logging.Info("pubsub", "Pub/Sub not configured, messaging features will not be available", nil)
+	}
+
 	logging.Info("service", "Initializing payment service", nil)
 	paymentService := service.NewPaymentService(paymentRepo, processor, gcsService, cfg.ServiceName)
 
-	// Ensure GCS client is closed on shutdown
+	// Ensure GCS and Pub/Sub clients are closed on shutdown
 	defer func() {
 		if gcsService != nil {
 			logging.Info("gcs", "Closing GCS service connection", nil)
 			_ = gcsService.Close()
+		}
+		if pubsubService != nil {
+			logging.Info("pubsub", "Closing Pub/Sub service connection", nil)
+			_ = pubsubService.Close()
 		}
 	}()
 

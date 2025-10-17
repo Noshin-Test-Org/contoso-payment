@@ -26,20 +26,23 @@ resource "kubernetes_config_map" "app_env" {
     labels    = var.labels
   }
   data = {
-    SERVICE_NAME         = var.service_name
-    GCS_BUCKET_NAME      = var.gcs_env.bucket_name
-    GCS_BUCKET_LOCATION  = var.gcs_env.bucket_location
-    GCS_PROJECT_ID       = var.gcs_env.project_id
-    DB_HOST              = var.db_env.host
-    DB_PORT              = var.db_env.port
-    DB_USER              = var.db_env.user
-    DB_NAME              = var.db_env.database
-    DB_SSLMODE           = var.db_env.sslmode
-    CLOUD_SQL_CONNECTION = var.db_env.connection_name
-    ELASTICSEARCH_HOST   = var.elasticsearch_env.host
-    ELASTICSEARCH_PORT   = tostring(var.elasticsearch_env.port)
-    ELASTICSEARCH_INDEX  = var.elasticsearch_env.index
-    ELASTICSEARCH_ENABLED = tostring(var.elasticsearch_env.enabled)
+    SERVICE_NAME             = var.service_name
+    GCS_BUCKET_NAME          = var.gcs_env.bucket_name
+    GCS_BUCKET_LOCATION      = var.gcs_env.bucket_location
+    GCS_PROJECT_ID           = var.gcs_env.project_id
+    DB_HOST                  = var.db_env.host
+    DB_PORT                  = var.db_env.port
+    DB_USER                  = var.db_env.user
+    DB_NAME                  = var.db_env.database
+    DB_SSLMODE               = var.db_env.sslmode
+    CLOUD_SQL_CONNECTION     = var.db_env.connection_name
+    ELASTICSEARCH_HOST       = var.elasticsearch_env.host
+    ELASTICSEARCH_PORT       = tostring(var.elasticsearch_env.port)
+    ELASTICSEARCH_INDEX      = var.elasticsearch_env.index
+    ELASTICSEARCH_ENABLED    = tostring(var.elasticsearch_env.enabled)
+    PUBSUB_TOPIC_NAME        = var.pubsub_env.topic_name
+    PUBSUB_SUBSCRIPTION_NAME = var.pubsub_env.subscription_name
+    PUBSUB_PROJECT_ID        = var.pubsub_env.project_id
   }
 }
 
