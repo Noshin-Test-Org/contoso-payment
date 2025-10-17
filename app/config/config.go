@@ -11,6 +11,7 @@ type Config struct {
 	Payment       PaymentConfig
 	GCS           GCSConfig
 	Elasticsearch ElasticsearchConfig
+	PubSub        PubSubConfig
 	ServiceName   string
 }
 
@@ -48,6 +49,13 @@ type ElasticsearchConfig struct {
 	Enabled  bool
 }
 
+type PubSubConfig struct {
+	TopicName        string
+	SubscriptionName string
+	ProjectID        string
+	Enabled          bool
+}
+
 // Load loads and validates the application configuration from environment variables
 func Load() *Config {
 	cfg := &Config{
@@ -79,6 +87,12 @@ func Load() *Config {
 			Password: getEnvDefault("ELASTICSEARCH_PASSWORD", ""),
 			Index:    getEnvDefault("ELASTICSEARCH_INDEX", "rca-e2e-logs"),
 			Enabled:  getEnvDefault("ELASTICSEARCH_ENABLED", "true") == "true",
+		},
+		PubSub: PubSubConfig{
+			TopicName:        os.Getenv("PUBSUB_TOPIC_NAME"),
+			SubscriptionName: os.Getenv("PUBSUB_SUBSCRIPTION_NAME"),
+			ProjectID:        os.Getenv("PUBSUB_PROJECT_ID"),
+			Enabled:          os.Getenv("PUBSUB_TOPIC_NAME") != "" && os.Getenv("PUBSUB_SUBSCRIPTION_NAME") != "",
 		},
 		ServiceName: os.Getenv("SERVICE_NAME"),
 	}

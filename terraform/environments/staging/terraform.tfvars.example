@@ -17,6 +17,7 @@ app_image = "us-central1-docker.pkg.dev/ordinal-gear-425404-f7/rca-e2e/rca-e2e-a
 # Feature Flags
 enable_k8s        = true
 enable_storage    = true
+enable_pubsub     = true
 enable_monitoring = true
 
 # GKE Configuration

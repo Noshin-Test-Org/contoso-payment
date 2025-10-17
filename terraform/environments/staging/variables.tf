@@ -86,6 +86,12 @@ variable "enable_storage" {
   default     = true
 }
 
+variable "enable_pubsub" {
+  type        = bool
+  description = "Enable Pub/Sub resources"
+  default     = true
+}
+
 variable "enable_monitoring" {
   type        = bool
   description = "Enable monitoring stack (Prometheus, Grafana, AlertManager)"

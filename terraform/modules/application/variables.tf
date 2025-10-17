@@ -79,6 +79,20 @@ variable "elasticsearch_env" {
   }
 }
 
+variable "pubsub_env" {
+  type = object({
+    topic_name        = string
+    subscription_name = string
+    project_id        = string
+  })
+  description = "Pub/Sub environment variables"
+  default = {
+    topic_name        = ""
+    subscription_name = ""
+    project_id        = ""
+  }
+}
+
 variable "labels" {
   type        = map(string)
   description = "Labels to apply to all resources"
