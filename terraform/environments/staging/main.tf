@@ -22,6 +22,7 @@ module "gke_cluster" {
 module "cloud_sql" {
   source = "../../modules/cloud-sql"
 
+  project_id    = var.project_id
   instance_name = local.database_instance_name
   region        = var.region
 
@@ -40,6 +41,7 @@ module "cloud_sql" {
   labels = local.common_labels
 }
 
+
 # IAM Module
 module "iam" {
   count  = var.enable_k8s ? 1 : 0
@@ -53,6 +55,11 @@ module "iam" {
   enable_k8s                      = var.enable_k8s
 
   labels = local.common_labels
+
+  depends_on = [
+    module.gke_cluster,
+    module.cloud_sql
+  ]
 }
 
 # Storage Module
@@ -69,6 +76,10 @@ module "storage" {
 
   storage_config = var.storage_config
   labels         = local.common_labels
+
+  depends_on = [
+    module.iam
+  ]
 }
 
 # Pub/Sub Module
@@ -84,6 +95,10 @@ module "pubsub" {
   service_account_email = module.iam[0].service_account_email
 
   labels = local.common_labels
+
+  depends_on = [
+    module.iam
+  ]
 }
 
 # Application Module
@@ -134,12 +149,16 @@ module "application" {
     enabled  = var.enable_logging
   }
 
+  service_account_key = module.iam[0].service_account_key
+
   labels = local.common_labels
 
   depends_on = [
     module.gke_cluster,
+    module.cloud_sql,
     module.iam,
-    module.storage
+    module.storage,
+    module.pubsub
   ]
 }
 
@@ -161,6 +180,10 @@ module "monitoring" {
 
   depends_on = [
     module.gke_cluster,
+    module.cloud_sql,
+    module.iam,
+    module.storage,
+    module.pubsub,
     module.application
   ]
 }

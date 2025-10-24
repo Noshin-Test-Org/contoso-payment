@@ -2,7 +2,7 @@
 
 output "namespace" {
   description = "Application namespace"
-  value       = var.enable_k8s ? kubernetes_namespace.app[0].metadata[0].name : null
+  value       = var.enable_k8s ? var.namespace : null
 }
 
 output "service_name" {

@@ -1,9 +1,9 @@
 FROM golang:1.23-alpine AS builder
 WORKDIR /src
-COPY app/go.mod ./
-COPY app/go.sum ./
+COPY go.mod ./
+COPY go.sum ./
 RUN go mod download
-COPY app/ ./
+COPY . ./
 RUN CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags "-s -w" -o /out/rca-e2e-app main.go
 
 FROM scratch

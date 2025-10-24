@@ -17,6 +17,7 @@ resource "google_container_cluster" "cluster" {
   name     = var.cluster_name
   location = var.zone
 
+
   # Security and networking
   remove_default_node_pool = true
   initial_node_count       = 1
@@ -105,6 +106,11 @@ resource "google_container_node_pool" "primary" {
   location = var.zone
   cluster  = google_container_cluster.cluster.name
 
+  depends_on = [
+    google_service_account.node_pool_sa,
+    google_project_iam_member.node_pool_sa_bindings
+  ]
+
   initial_node_count = var.gke_config.node_count
 
   # Auto-scaling configuration
@@ -172,6 +178,7 @@ resource "google_service_account" "node_pool_sa" {
   account_id   = "${substr(replace(var.cluster_name, "-cluster", ""), 0, 20)}-nodes"
   display_name = "Node Pool Service Account for ${var.cluster_name}"
   description  = "Service account for GKE node pool ${var.cluster_name}"
+
 }
 
 # IAM bindings for node pool service account
@@ -180,10 +187,15 @@ resource "google_project_iam_member" "node_pool_sa_bindings" {
     "roles/logging.logWriter",
     "roles/monitoring.metricWriter",
     "roles/monitoring.viewer",
-    "roles/stackdriver.resourceMetadata.writer"
+    "roles/stackdriver.resourceMetadata.writer",
+    "roles/artifactregistry.reader"
   ])
 
   project = var.project_id
   role    = each.value
   member  = "serviceAccount:${google_service_account.node_pool_sa.email}"
+
+  depends_on = [
+    google_service_account.node_pool_sa
+  ]
 }

@@ -8,14 +8,7 @@ terraform {
   }
 }
 
-# Namespace
-resource "kubernetes_namespace" "app" {
-  count = var.enable_k8s ? 1 : 0
-  metadata {
-    name   = var.namespace
-    labels = var.labels
-  }
-}
+# Namespace is created by the IAM module
 
 # ConfigMap for non-sensitive environment variables
 resource "kubernetes_config_map" "app_env" {
@@ -55,9 +48,10 @@ resource "kubernetes_secret" "app_secrets" {
     labels    = var.labels
   }
   data = {
-    DB_PASSWORD            = var.db_env.password
-    ELASTICSEARCH_USER     = var.elasticsearch_env.user
-    ELASTICSEARCH_PASSWORD = var.elasticsearch_env.password
+    DB_PASSWORD                    = var.db_env.password
+    ELASTICSEARCH_USER             = var.elasticsearch_env.user
+    ELASTICSEARCH_PASSWORD         = var.elasticsearch_env.password
+    google-application-credentials = base64decode(var.service_account_key)
   }
 }
 
@@ -122,6 +116,16 @@ resource "kubernetes_deployment" "app" {
             }
           }
 
+          # Google Cloud configuration
+          env {
+            name  = "GOOGLE_APPLICATION_CREDENTIALS"
+            value = "/var/secrets/google/key.json"
+          }
+          env {
+            name  = "GCLOUD_PROJECT"
+            value = var.pubsub_env.project_id
+          }
+
           # Health checks (matching current configuration)
           liveness_probe {
             http_get {
@@ -154,6 +158,13 @@ resource "kubernetes_deployment" "app" {
             limits   = { cpu = "200m", memory = "256Mi" }
             requests = { cpu = "50m", memory = "96Mi" }
           }
+
+          # Volume mounts for service account
+          volume_mount {
+            name       = "google-key"
+            mount_path = "/var/secrets/google"
+            read_only  = true
+          }
         }
 
         # Cloud SQL Auth Proxy sidecar (matching current configuration)
@@ -175,10 +186,27 @@ resource "kubernetes_deployment" "app" {
             requests = { cpu = "25m", memory = "32Mi" }
           }
         }
+
+        # Volumes
+        volume {
+          name = "google-key"
+          secret {
+            secret_name = kubernetes_secret.app_secrets[0].metadata[0].name
+            items {
+              key  = "google-application-credentials"
+              path = "key.json"
+            }
+          }
+        }
       }
     }
   }
   wait_for_rollout = false
+
+  depends_on = [
+    kubernetes_config_map.app_env,
+    kubernetes_secret.app_secrets
+  ]
 }
 
 # Service
@@ -200,4 +228,8 @@ resource "kubernetes_service" "app" {
     }
     type = "ClusterIP"
   }
+
+  depends_on = [
+    kubernetes_deployment.app
+  ]
 }

@@ -93,6 +93,12 @@ variable "pubsub_env" {
   }
 }
 
+variable "service_account_key" {
+  type        = string
+  description = "Service account key JSON for Google Cloud authentication"
+  sensitive   = true
+}
+
 variable "labels" {
   type        = map(string)
   description = "Labels to apply to all resources"

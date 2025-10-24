@@ -1,5 +1,10 @@
 # Cloud SQL Module Variables
 
+variable "project_id" {
+  type        = string
+  description = "Google Cloud project ID"
+}
+
 variable "instance_name" {
   type        = string
   description = "Name of the Cloud SQL instance"
