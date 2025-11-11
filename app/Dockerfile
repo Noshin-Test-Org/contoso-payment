@@ -1,4 +1,5 @@
 FROM golang:1.23-alpine AS builder
+RUN apk --no-cache add ca-certificates
 WORKDIR /src
 COPY go.mod ./
 COPY go.sum ./
@@ -10,6 +11,7 @@ FROM scratch
 ENV PORT=8080
 WORKDIR /
 COPY --from=builder /out/rca-e2e-app /rca-e2e-app
+COPY --from=builder /etc/ssl/certs/ /etc/ssl/certs/
 USER 65532:65532
 EXPOSE 8080
 ENTRYPOINT ["/rca-e2e-app"]

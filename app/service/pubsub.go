@@ -163,6 +163,37 @@ func (p *PubSubService) Close() error {
 	return nil
 }
 
+// PublishPaymentResponse publishes a payment response to the topic
+func (p *PubSubService) PublishPaymentResponse(ctx context.Context, payment interface{}) error {
+	// Marshal payment to JSON
+	msgData, err := json.Marshal(payment)
+	if err != nil {
+		return fmt.Errorf("failed to marshal payment response: %w", err)
+	}
+
+	// Publish message
+	result := p.topic.Publish(ctx, &pubsub.Message{
+		Data: msgData,
+		Attributes: map[string]string{
+			"message_type": "payment_response",
+			"timestamp":    time.Now().Format(time.RFC3339),
+		},
+	})
+
+	// Wait for message to be published
+	messageID, err := result.Get(ctx)
+	if err != nil {
+		return fmt.Errorf("failed to publish payment response: %w", err)
+	}
+
+	logging.Info("pubsub", "Payment response published successfully", map[string]any{
+		"topic_name": p.topicName,
+		"message_id": messageID,
+	})
+
+	return nil
+}
+
 // TestConnection tests the Pub/Sub connection
 func (p *PubSubService) TestConnection(ctx context.Context) error {
 	// Test topic access

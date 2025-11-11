@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"log"
 	"time"
 
 	"cloud.google.com/go/storage"
@@ -12,6 +11,7 @@ import (
 
 	"github.com/xfabric-sec/terraform-rca-e2e/app/common"
 	"github.com/xfabric-sec/terraform-rca-e2e/app/config"
+	"github.com/xfabric-sec/terraform-rca-e2e/app/logging"
 )
 
 // GCSService handles Google Cloud Storage operations
@@ -96,7 +96,11 @@ func (s *GCSService) SavePaymentResponse(ctx context.Context, payment *common.Pa
 	// Generate the full GCS path for database storage
 	gcsReference := fmt.Sprintf("gs://%s/%s", s.config.BucketName, objectName)
 
-	log.Printf("Successfully saved payment response to GCS: %s", gcsReference)
+	logging.Info("gcs", "Successfully saved payment response to GCS", map[string]any{
+		"gcs_reference": gcsReference,
+		"bucket":        s.config.BucketName,
+		"object_name":   objectName,
+	})
 	return gcsReference, nil
 }
 
@@ -129,6 +133,8 @@ func (s *GCSService) TestConnection(ctx context.Context) error {
 		return fmt.Errorf("GCS connection test failed: %w", err)
 	}
 
-	log.Printf("GCS connection test successful for bucket: %s", s.config.BucketName)
+	logging.Info("gcs", "GCS connection test successful", map[string]any{
+		"bucket": s.config.BucketName,
+	})
 	return nil
 }

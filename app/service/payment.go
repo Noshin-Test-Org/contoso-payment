@@ -17,15 +17,17 @@ type PaymentService struct {
 	repo        *repository.PaymentRepository
 	processor   *PaymentProcessor
 	gcs         *GCSService
+	pubsub      *PubSubService
 	serviceName string
 }
 
 // NewPaymentService creates a new payment service
-func NewPaymentService(repo *repository.PaymentRepository, processor *PaymentProcessor, gcs *GCSService, serviceName string) *PaymentService {
+func NewPaymentService(repo *repository.PaymentRepository, processor *PaymentProcessor, gcs *GCSService, pubsub *PubSubService, serviceName string) *PaymentService {
 	return &PaymentService{
 		repo:        repo,
 		processor:   processor,
 		gcs:         gcs,
+		pubsub:      pubsub,
 		serviceName: serviceName,
 	}
 }
@@ -172,6 +174,28 @@ func (s *PaymentService) ProcessPayment(ctx context.Context, req *common.Payment
 						"gcs_file_reference": gcsFileRef,
 					})
 				}
+			}
+		}()
+	}
+
+	// Publish the payment response to Pub/Sub (asynchronously to not block the response)
+	if s.pubsub != nil {
+		go func() {
+			pubsubCtx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+			defer cancel()
+
+			if pubsubErr := s.pubsub.PublishPaymentResponse(pubsubCtx, payment); pubsubErr != nil {
+				logging.WarnWithDetails("pubsub", "Failed to publish payment response to Pub/Sub", pubsubErr.Error(), map[string]any{
+					"payment_id": payment.ID,
+					"status":     payment.Status,
+				})
+			} else {
+				logging.Info("pubsub", "Payment response published to Pub/Sub", map[string]any{
+					"payment_id": payment.ID,
+					"status":     payment.Status,
+					"amount":     payment.Amount,
+					"currency":   payment.Currency,
+				})
 			}
 		}()
 	}

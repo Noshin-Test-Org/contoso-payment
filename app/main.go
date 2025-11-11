@@ -85,13 +85,13 @@ func main() {
 		var err error
 		gcsService, err = service.NewGCSService(context.Background(), &cfg.GCS)
 		if err != nil {
-			logging.WarnWithDetails("gcs", "Failed to initialize GCS service", err.Error(), map[string]any{
+			logging.ErrorWithDetails("gcs", "Failed to initialize GCS service", err.Error(), map[string]any{
 				"bucket": cfg.GCS.BucketName,
 			})
 		} else {
 			// Test GCS connection
 			if err := gcsService.TestConnection(context.Background()); err != nil {
-				logging.WarnWithDetails("gcs", "GCS connection test failed", err.Error(), map[string]any{
+				logging.ErrorWithDetails("gcs", "GCS connection test failed", err.Error(), map[string]any{
 					"bucket": cfg.GCS.BucketName,
 				})
 			} else {
@@ -113,14 +113,14 @@ func main() {
 		var err error
 		pubsubService, err = service.NewPubSubService(context.Background(), &cfg.PubSub)
 		if err != nil {
-			logging.WarnWithDetails("pubsub", "Failed to initialize Pub/Sub service", err.Error(), map[string]any{
+			logging.ErrorWithDetails("pubsub", "Failed to initialize Pub/Sub service", err.Error(), map[string]any{
 				"topic_name":        cfg.PubSub.TopicName,
 				"subscription_name": cfg.PubSub.SubscriptionName,
 			})
 		} else {
 			// Test Pub/Sub connection
 			if err := pubsubService.TestConnection(context.Background()); err != nil {
-				logging.WarnWithDetails("pubsub", "Pub/Sub connection test failed", err.Error(), map[string]any{
+				logging.ErrorWithDetails("pubsub", "Pub/Sub connection test failed", err.Error(), map[string]any{
 					"topic_name":        cfg.PubSub.TopicName,
 					"subscription_name": cfg.PubSub.SubscriptionName,
 				})
@@ -129,7 +129,7 @@ func main() {
 
 				// Send test message on startup
 				if err := pubsubService.SendTestMessage(context.Background(), cfg.ServiceName); err != nil {
-					logging.WarnWithDetails("pubsub", "Failed to send test message", err.Error(), nil)
+					logging.ErrorWithDetails("pubsub", "Failed to send test message", err.Error(), nil)
 				}
 
 				// Start message consumer in a goroutine
@@ -145,7 +145,7 @@ func main() {
 	}
 
 	logging.Info("service", "Initializing payment service", nil)
-	paymentService := service.NewPaymentService(paymentRepo, processor, gcsService, cfg.ServiceName)
+	paymentService := service.NewPaymentService(paymentRepo, processor, gcsService, pubsubService, cfg.ServiceName)
 
 	// Ensure GCS and Pub/Sub clients are closed on shutdown
 	defer func() {

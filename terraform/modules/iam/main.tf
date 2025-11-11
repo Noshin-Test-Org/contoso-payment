@@ -41,6 +41,34 @@ resource "google_project_iam_member" "gsa_cloudsql_admin" {
   member  = "serviceAccount:${google_service_account.app_gsa.email}"
 }
 
+# Grant Storage Object Admin role to the GSA for GCS access
+resource "google_project_iam_member" "gsa_storage_object_admin" {
+  project = var.project_id
+  role    = "roles/storage.objectAdmin"
+  member  = "serviceAccount:${google_service_account.app_gsa.email}"
+}
+
+# Grant Pub/Sub Publisher role to the GSA for publishing messages
+resource "google_project_iam_member" "gsa_pubsub_publisher" {
+  project = var.project_id
+  role    = "roles/pubsub.publisher"
+  member  = "serviceAccount:${google_service_account.app_gsa.email}"
+}
+
+# Grant Pub/Sub Subscriber role to the GSA for consuming messages
+resource "google_project_iam_member" "gsa_pubsub_subscriber" {
+  project = var.project_id
+  role    = "roles/pubsub.subscriber"
+  member  = "serviceAccount:${google_service_account.app_gsa.email}"
+}
+
+# Grant Pub/Sub Viewer role to the GSA for checking topic/subscription existence
+resource "google_project_iam_member" "gsa_pubsub_viewer" {
+  project = var.project_id
+  role    = "roles/pubsub.viewer"
+  member  = "serviceAccount:${google_service_account.app_gsa.email}"
+}
+
 # KSA annotated to impersonate GSA via Workload Identity (matching current main.tf)
 resource "kubernetes_service_account" "app_ksa" {
   count = var.enable_k8s ? 1 : 0
@@ -79,6 +107,10 @@ resource "google_service_account_key" "app_key" {
   depends_on = [
     google_service_account.app_gsa,
     google_project_iam_member.gsa_cloudsql_client,
-    google_project_iam_member.gsa_cloudsql_admin
+    google_project_iam_member.gsa_cloudsql_admin,
+    google_project_iam_member.gsa_storage_object_admin,
+    google_project_iam_member.gsa_pubsub_publisher,
+    google_project_iam_member.gsa_pubsub_subscriber,
+    google_project_iam_member.gsa_pubsub_viewer
   ]
 }
