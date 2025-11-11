@@ -19,6 +19,23 @@ terraform init -upgrade
 terraform apply
 ```
 
+### Force deployment after new image is published
+
+This restarts pods and pulls the latest image:
+```bash
+kubectl rollout restart deployment/rca-e2e-staging-app -n rca-e2e
+```
+
+Check the rollout status:
+```bash
+kubectl rollout status deployment/rca-e2e-staging-app -n rca-e2e
+```
+
+Get current deployment info
+```bash
+kubectl get deployment rca-e2e-staging-app -n rca-e2e
+```
+
 ### Access Application
 ```bash
 # Get cluster credentials
