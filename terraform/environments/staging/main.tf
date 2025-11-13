@@ -101,6 +101,28 @@ module "pubsub" {
   ]
 }
 
+# Bigtable Module
+module "bigtable" {
+  count  = var.enable_bigtable ? 1 : 0
+  source = "../../modules/bigtable"
+
+  project_id            = var.project_id
+  instance_name         = "${local.name_prefix}-bt"
+  zone                  = var.zone
+  table_name            = var.bigtable_table_name
+  num_nodes             = var.bigtable_num_nodes
+  storage_type          = var.bigtable_storage_type
+  column_families       = var.bigtable_column_families
+  deletion_protection   = var.bigtable_deletion_protection
+  service_account_email = module.iam[0].service_account_email
+
+  labels = local.common_labels
+
+  depends_on = [
+    module.iam
+  ]
+}
+
 # Application Module
 module "application" {
   count  = var.enable_k8s ? 1 : 0
@@ -139,6 +161,13 @@ module "application" {
     project_id        = var.project_id
   }
 
+  # Bigtable environment - using values from bigtable module
+  bigtable_env = {
+    instance_name = var.enable_bigtable ? module.bigtable[0].instance_name : ""
+    table_name    = var.enable_bigtable ? module.bigtable[0].table_name : ""
+    project_id    = var.project_id
+  }
+
   # Elasticsearch environment - using values from terraform.tfvars
   elasticsearch_env = {
     host     = var.elasticsearch_host
@@ -158,7 +187,8 @@ module "application" {
     module.cloud_sql,
     module.iam,
     module.storage,
-    module.pubsub
+    module.pubsub,
+    module.bigtable
   ]
 }
 

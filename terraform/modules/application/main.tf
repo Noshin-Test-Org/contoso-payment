@@ -36,6 +36,9 @@ resource "kubernetes_config_map" "app_env" {
     PUBSUB_TOPIC_NAME        = var.pubsub_env.topic_name
     PUBSUB_SUBSCRIPTION_NAME = var.pubsub_env.subscription_name
     PUBSUB_PROJECT_ID        = var.pubsub_env.project_id
+    BIGTABLE_INSTANCE_NAME   = var.bigtable_env.instance_name
+    BIGTABLE_TABLE_NAME      = var.bigtable_env.table_name
+    BIGTABLE_PROJECT_ID      = var.bigtable_env.project_id
   }
 }
 

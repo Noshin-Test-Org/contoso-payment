@@ -93,6 +93,20 @@ variable "pubsub_env" {
   }
 }
 
+variable "bigtable_env" {
+  type = object({
+    instance_name = string
+    table_name    = string
+    project_id    = string
+  })
+  description = "Bigtable environment variables"
+  default = {
+    instance_name = ""
+    table_name    = ""
+    project_id    = ""
+  }
+}
+
 variable "service_account_key" {
   type        = string
   description = "Service account key JSON for Google Cloud authentication"

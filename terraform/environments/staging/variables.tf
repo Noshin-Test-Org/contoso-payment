@@ -98,6 +98,12 @@ variable "enable_monitoring" {
   default     = true
 }
 
+variable "enable_bigtable" {
+  type        = bool
+  description = "Enable Bigtable resources"
+  default     = true
+}
+
 variable "pagerduty_integration_key" {
   type        = string
   description = "PagerDuty integration key for AlertManager webhooks"
@@ -197,5 +203,45 @@ variable "enable_logging" {
   type        = bool
   description = "Enable logging to Elasticsearch"
   default     = true
+}
+
+# Bigtable Configuration
+
+variable "bigtable_table_name" {
+  type        = string
+  description = "Bigtable table name"
+  default     = "payments"
+}
+
+variable "bigtable_num_nodes" {
+  type        = number
+  description = "Number of nodes in the Bigtable cluster (1 for dev/staging, 3+ for prod)"
+  default     = 1
+  validation {
+    condition     = var.bigtable_num_nodes >= 1 && var.bigtable_num_nodes <= 30
+    error_message = "Number of nodes must be between 1 and 30."
+  }
+}
+
+variable "bigtable_storage_type" {
+  type        = string
+  description = "Storage type: SSD or HDD"
+  default     = "SSD"
+  validation {
+    condition     = contains(["SSD", "HDD"], var.bigtable_storage_type)
+    error_message = "Storage type must be either SSD or HDD."
+  }
+}
+
+variable "bigtable_column_families" {
+  type        = list(string)
+  description = "List of column family names for Bigtable table"
+  default     = ["cf1"]
+}
+
+variable "bigtable_deletion_protection" {
+  type        = bool
+  description = "Enable deletion protection for Bigtable instance"
+  default     = false
 }
 

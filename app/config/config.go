@@ -12,6 +12,7 @@ type Config struct {
 	GCS           GCSConfig
 	Elasticsearch ElasticsearchConfig
 	PubSub        PubSubConfig
+	Bigtable      BigtableConfig
 	ServiceName   string
 }
 
@@ -56,6 +57,14 @@ type PubSubConfig struct {
 	Enabled          bool
 }
 
+type BigtableConfig struct {
+	InstanceName string
+	TableName    string
+	ProjectID    string
+	// CredentialsFile string
+	Enabled bool
+}
+
 // Load loads and validates the application configuration from environment variables
 func Load() *Config {
 	cfg := &Config{
@@ -93,6 +102,13 @@ func Load() *Config {
 			SubscriptionName: os.Getenv("PUBSUB_SUBSCRIPTION_NAME"),
 			ProjectID:        os.Getenv("PUBSUB_PROJECT_ID"),
 			Enabled:          os.Getenv("PUBSUB_TOPIC_NAME") != "" && os.Getenv("PUBSUB_SUBSCRIPTION_NAME") != "",
+		},
+		Bigtable: BigtableConfig{
+			InstanceName: os.Getenv("BIGTABLE_INSTANCE_NAME"),
+			TableName:    os.Getenv("BIGTABLE_TABLE_NAME"),
+			ProjectID:    getEnvDefault("BIGTABLE_PROJECT_ID", ""),
+			// CredentialsFile: os.Getenv("GOOGLE_APPLICATION_CREDENTIALS"),
+			Enabled: os.Getenv("BIGTABLE_INSTANCE_NAME") != "" && os.Getenv("BIGTABLE_TABLE_NAME") != "",
 		},
 		ServiceName: os.Getenv("SERVICE_NAME"),
 	}

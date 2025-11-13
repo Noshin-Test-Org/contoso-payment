@@ -35,6 +35,17 @@ output "storage_bucket_name" {
   value       = var.enable_storage ? module.storage[0].bucket_name : null
 }
 
+# Bigtable Information
+output "bigtable_instance_name" {
+  description = "Bigtable instance name"
+  value       = var.enable_bigtable ? module.bigtable[0].instance_name : null
+}
+
+output "bigtable_table_name" {
+  description = "Bigtable table name"
+  value       = var.enable_bigtable ? module.bigtable[0].table_name : null
+}
+
 # Service Account Information
 output "service_account_email" {
   description = "Google Service Account email"
@@ -78,6 +89,8 @@ output "environment_summary" {
       gke_cluster = var.enable_k8s
       database    = true
       storage     = var.enable_storage
+      pubsub      = var.enable_pubsub
+      bigtable    = var.enable_bigtable
       monitoring  = var.enable_k8s && var.enable_monitoring
     }
   }

@@ -18,16 +18,18 @@ type PaymentService struct {
 	processor   *PaymentProcessor
 	gcs         *GCSService
 	pubsub      *PubSubService
+	bigtable    *BigtableService
 	serviceName string
 }
 
 // NewPaymentService creates a new payment service
-func NewPaymentService(repo *repository.PaymentRepository, processor *PaymentProcessor, gcs *GCSService, pubsub *PubSubService, serviceName string) *PaymentService {
+func NewPaymentService(repo *repository.PaymentRepository, processor *PaymentProcessor, gcs *GCSService, pubsub *PubSubService, bigtable *BigtableService, serviceName string) *PaymentService {
 	return &PaymentService{
 		repo:        repo,
 		processor:   processor,
 		gcs:         gcs,
 		pubsub:      pubsub,
+		bigtable:    bigtable,
 		serviceName: serviceName,
 	}
 }
@@ -191,6 +193,35 @@ func (s *PaymentService) ProcessPayment(ctx context.Context, req *common.Payment
 				})
 			} else {
 				logging.Info("pubsub", "Payment response published to Pub/Sub", map[string]any{
+					"payment_id": payment.ID,
+					"status":     payment.Status,
+					"amount":     payment.Amount,
+					"currency":   payment.Currency,
+				})
+			}
+		}()
+	}
+
+	// Write payment event to Bigtable (asynchronously to not block the response)
+	if s.bigtable != nil {
+		go func() {
+			btCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+			defer cancel()
+
+			err := s.bigtable.WritePaymentEvent(
+				btCtx,
+				payment.ID,
+				string(payment.Status),
+				float64(payment.Amount),
+				payment.Currency,
+			)
+			if err != nil {
+				logging.WarnWithDetails("bigtable", "Failed to write payment event", err.Error(), map[string]any{
+					"payment_id": payment.ID,
+					"status":     payment.Status,
+				})
+			} else {
+				logging.Info("bigtable", "Payment event written to Bigtable", map[string]any{
 					"payment_id": payment.ID,
 					"status":     payment.Status,
 					"amount":     payment.Amount,

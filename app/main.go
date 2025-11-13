@@ -144,10 +144,40 @@ func main() {
 		logging.Info("pubsub", "Pub/Sub not configured, messaging features will not be available", nil)
 	}
 
-	logging.Info("service", "Initializing payment service", nil)
-	paymentService := service.NewPaymentService(paymentRepo, processor, gcsService, pubsubService, cfg.ServiceName)
+	// Initialize Bigtable service (optional, gracefully handle errors)
+	var bigtableService *service.BigtableService
+	if cfg.Bigtable.Enabled {
+		logging.Info("bigtable", "Initializing Bigtable service", map[string]any{
+			"instance_name": cfg.Bigtable.InstanceName,
+			"table_name":    cfg.Bigtable.TableName,
+			"project_id":    cfg.Bigtable.ProjectID,
+		})
+		var err error
+		bigtableService, err = service.NewBigtableService(context.Background(), &cfg.Bigtable)
+		if err != nil {
+			logging.ErrorWithDetails("bigtable", "Failed to initialize Bigtable service", err.Error(), map[string]any{
+				"instance_name": cfg.Bigtable.InstanceName,
+				"table_name":    cfg.Bigtable.TableName,
+			})
+		} else {
+			// Test Bigtable connection
+			if err := bigtableService.TestConnection(context.Background()); err != nil {
+				logging.ErrorWithDetails("bigtable", "Bigtable connection test failed", err.Error(), map[string]any{
+					"instance_name": cfg.Bigtable.InstanceName,
+					"table_name":    cfg.Bigtable.TableName,
+				})
+			} else {
+				logging.Info("bigtable", "Bigtable service initialized and tested successfully", nil)
+			}
+		}
+	} else {
+		logging.Info("bigtable", "Bigtable not configured, event storage features will not be available", nil)
+	}
 
-	// Ensure GCS and Pub/Sub clients are closed on shutdown
+	logging.Info("service", "Initializing payment service", nil)
+	paymentService := service.NewPaymentService(paymentRepo, processor, gcsService, pubsubService, bigtableService, cfg.ServiceName)
+
+	// Ensure GCS, Pub/Sub, and Bigtable clients are closed on shutdown
 	defer func() {
 		if gcsService != nil {
 			logging.Info("gcs", "Closing GCS service connection", nil)
@@ -156,6 +186,10 @@ func main() {
 		if pubsubService != nil {
 			logging.Info("pubsub", "Closing Pub/Sub service connection", nil)
 			_ = pubsubService.Close()
+		}
+		if bigtableService != nil {
+			logging.Info("bigtable", "Closing Bigtable service connection", nil)
+			_ = bigtableService.Close()
 		}
 	}()
 

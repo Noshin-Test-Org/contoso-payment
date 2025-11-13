@@ -18,6 +18,7 @@ app_image = "us-central1-docker.pkg.dev/ordinal-gear-425404-f7/rca-e2e/rca-e2e-a
 enable_k8s        = true
 enable_storage    = true
 enable_pubsub     = true
+enable_bigtable   = true
 enable_monitoring = true
 
 # GKE Configuration
@@ -53,6 +54,13 @@ storage_config = {
   public_access_prevention    = "enforced"
   uniform_bucket_level_access = true
 }
+
+# Bigtable Configuration
+bigtable_table_name          = "payments"
+bigtable_num_nodes           = 1
+bigtable_storage_type        = "SSD"
+bigtable_column_families     = ["cf1"]
+bigtable_deletion_protection = false
 
 # External Services
 elasticsearch_config = {
