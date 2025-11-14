@@ -104,6 +104,12 @@ variable "enable_bigtable" {
   default     = true
 }
 
+variable "enable_opensearch" {
+  type        = bool
+  description = "Enable AWS OpenSearch resources"
+  default     = false
+}
+
 variable "pagerduty_integration_key" {
   type        = string
   description = "PagerDuty integration key for AlertManager webhooks"
@@ -245,6 +251,80 @@ variable "bigtable_deletion_protection" {
   default     = false
 }
 
+# AWS Configuration
+variable "aws_region" {
+  type        = string
+  description = "AWS region for OpenSearch"
+  default     = "us-east-1"
+}
+
+variable "aws_profile" {
+  type        = string
+  description = "AWS profile name to use (for SSO or named profiles). Leave empty to use default profile or environment variables."
+  default     = "dev-us-east-1"
+}
+
+# OpenSearch Configuration
+variable "opensearch_config" {
+  type = object({
+    engine_version                  = optional(string, "OpenSearch_2.11")
+    instance_type                   = optional(string, "t3.small.search")
+    instance_count                  = optional(number, 1)
+    dedicated_master_enabled        = optional(bool, false)
+    master_instance_type            = optional(string, "t3.small.search")
+    master_instance_count           = optional(number, 3)
+    zone_awareness_enabled          = optional(bool, false)
+    availability_zone_count         = optional(number, 2)
+    ebs_enabled                     = optional(bool, true)
+    ebs_volume_type                 = optional(string, "gp3")
+    ebs_volume_size                 = optional(number, 20)
+    ebs_iops                        = optional(number, 3000)
+    subnet_ids                      = optional(list(string), [])
+    security_group_ids              = optional(list(string), [])
+    encrypt_at_rest_enabled         = optional(bool, true)
+    kms_key_id                      = optional(string, "")
+    node_to_node_encryption_enabled = optional(bool, true)
+    enforce_https                   = optional(bool, true)
+    tls_security_policy             = optional(string, "Policy-Min-TLS-1-2-2019-07")
+    advanced_security_enabled       = optional(bool, false)
+    internal_user_database_enabled  = optional(bool, false)
+    master_user_arn                 = optional(string, "")
+    master_user_name                = optional(string, "")
+    master_user_password            = optional(string, "")
+    automated_snapshot_start_hour   = optional(number, 0)
+    deletion_protection             = optional(bool, false)
+  })
+  description = "OpenSearch domain configuration"
+  default = {
+    engine_version                  = "OpenSearch_2.11"
+    instance_type                   = "t3.small.search"
+    instance_count                  = 1
+    dedicated_master_enabled        = false
+    master_instance_type            = "t3.small.search"
+    master_instance_count           = 3
+    zone_awareness_enabled          = false
+    availability_zone_count         = 2
+    ebs_enabled                     = true
+    ebs_volume_type                 = "gp3"
+    ebs_volume_size                 = 20
+    ebs_iops                        = 3000
+    subnet_ids                      = []
+    security_group_ids              = []
+    encrypt_at_rest_enabled         = true
+    kms_key_id                      = ""
+    node_to_node_encryption_enabled = true
+    enforce_https                   = true
+    tls_security_policy             = "Policy-Min-TLS-1-2-2019-07"
+    advanced_security_enabled       = false
+    internal_user_database_enabled  = false
+    master_user_arn                 = ""
+    master_user_name                = ""
+    master_user_password            = ""
+    automated_snapshot_start_hour   = 0
+    deletion_protection             = false
+  }
+  sensitive = true
+}
 
 # Spanner Configuration
 

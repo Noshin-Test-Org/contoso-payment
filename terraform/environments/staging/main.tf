@@ -123,6 +123,46 @@ module "bigtable" {
   ]
 }
 
+# OpenSearch Module
+module "opensearch" {
+  count  = var.enable_opensearch ? 1 : 0
+  source = "../../modules/opensearch"
+
+  domain_name = "${local.name_prefix}-opensearch"
+  app_name    = var.app_name
+  environment = var.environment
+
+  # OpenSearch configuration
+  engine_version                  = var.opensearch_config.engine_version
+  instance_type                   = var.opensearch_config.instance_type
+  instance_count                  = var.opensearch_config.instance_count
+  dedicated_master_enabled        = var.opensearch_config.dedicated_master_enabled
+  master_instance_type            = var.opensearch_config.master_instance_type
+  master_instance_count           = var.opensearch_config.master_instance_count
+  zone_awareness_enabled          = var.opensearch_config.zone_awareness_enabled
+  availability_zone_count         = var.opensearch_config.availability_zone_count
+  ebs_enabled                     = var.opensearch_config.ebs_enabled
+  ebs_volume_type                 = var.opensearch_config.ebs_volume_type
+  ebs_volume_size                 = var.opensearch_config.ebs_volume_size
+  ebs_iops                        = var.opensearch_config.ebs_iops
+  subnet_ids                      = var.opensearch_config.subnet_ids
+  security_group_ids              = var.opensearch_config.security_group_ids
+  encrypt_at_rest_enabled         = var.opensearch_config.encrypt_at_rest_enabled
+  kms_key_id                      = var.opensearch_config.kms_key_id
+  node_to_node_encryption_enabled = var.opensearch_config.node_to_node_encryption_enabled
+  enforce_https                   = var.opensearch_config.enforce_https
+  tls_security_policy             = var.opensearch_config.tls_security_policy
+  advanced_security_enabled       = var.opensearch_config.advanced_security_enabled
+  internal_user_database_enabled  = var.opensearch_config.internal_user_database_enabled
+  master_user_arn                 = var.opensearch_config.master_user_arn
+  master_user_name                = var.opensearch_config.master_user_name
+  master_user_password            = var.opensearch_config.master_user_password
+  automated_snapshot_start_hour   = var.opensearch_config.automated_snapshot_start_hour
+  deletion_protection             = var.opensearch_config.deletion_protection
+
+  tags = local.common_labels
+}
+
 # Application Module
 module "application" {
   count  = var.enable_k8s ? 1 : 0

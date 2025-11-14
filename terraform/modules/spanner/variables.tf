@@ -36,9 +36,14 @@ variable "processing_units" {
   description = "Processing units for the Spanner instance (100-5000, in increments of 100). Use instead of num_nodes for smaller/cheaper instances."
   type        = number
   default     = null
+  nullable    = true
   validation {
-    condition     = var.processing_units == null || (var.processing_units >= 100 && var.processing_units <= 5000 && var.processing_units % 100 == 0)
-    error_message = "processing_units must be between 100 and 5000 in increments of 100"
+    condition = var.processing_units == null ? true : (
+      var.processing_units >= 100 &&
+      var.processing_units <= 5000 &&
+      var.processing_units % 100 == 0
+    )
+    error_message = "processing_units must be between 100 and 5000 in increments of 100, or null"
   }
 }
 
