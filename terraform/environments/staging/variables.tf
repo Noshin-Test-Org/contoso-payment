@@ -245,3 +245,23 @@ variable "bigtable_deletion_protection" {
   default     = false
 }
 
+
+# Spanner Configuration
+
+variable "spanner_ddl_statements" {
+  type        = list(string)
+  description = "List of DDL statements to create tables/schemas in Spanner"
+  default     = []
+}
+
+variable "spanner_instance_name" {
+  type        = string
+  description = "Name of the Spanner instance"
+  default     = "rca-e2e-spanner-instance"
+}
+
+variable "spanner_database_name" {
+  type        = string
+  description = "Name of the Spanner database"
+  default     = "rca-e2e-spanner-database"
+}

@@ -217,3 +217,24 @@ module "monitoring" {
     module.application
   ]
 }
+
+module "spanner" {
+  source = "../../modules/spanner"
+
+  project_id    = var.project_id
+  instance_name = local.spanner_instance_name
+  database_name = local.spanner_database_name
+  # service_account_email = module.iam[0].service_account_email  # Commented out - no IAM bindings needed for now
+
+  ddl_statements = var.spanner_ddl_statements
+
+  # Allow deletion for cleanup
+  deletion_protection = false
+  force_destroy       = true
+
+  labels = local.common_labels
+
+  depends_on = [
+    module.iam
+  ]
+}
