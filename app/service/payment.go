@@ -162,6 +162,8 @@ func (s *PaymentService) ProcessPayment(ctx context.Context, req *common.Payment
 				logging.WarnWithDetails("gcs", "Failed to save payment response to GCS", gcsErr.Error(), map[string]any{
 					"payment_id": payment.ID,
 				})
+				// Record payment failure metrics for GCS bucket access failures
+				metrics.RecordPaymentFailure()
 			} else {
 				// Update payment record with GCS file reference
 				payment.GCSFileReference = gcsFileRef
