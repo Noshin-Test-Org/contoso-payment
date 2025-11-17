@@ -208,6 +208,13 @@ module "application" {
     project_id    = var.project_id
   }
 
+  # Spanner environment - using values from spanner module
+  spanner_env = {
+    instance_name = module.spanner.instance_name
+    database_name = module.spanner.database_name
+    project_id    = var.project_id
+  }
+
   # Elasticsearch environment - using values from terraform.tfvars
   elasticsearch_env = {
     host     = var.elasticsearch_host
@@ -228,7 +235,8 @@ module "application" {
     module.iam,
     module.storage,
     module.pubsub,
-    module.bigtable
+    module.bigtable,
+    module.spanner
   ]
 }
 
@@ -264,9 +272,9 @@ module "spanner" {
   project_id    = var.project_id
   instance_name = local.spanner_instance_name
   database_name = local.spanner_database_name
-  # service_account_email = module.iam[0].service_account_email  # Commented out - no IAM bindings needed for now
 
-  ddl_statements = var.spanner_ddl_statements
+  ddl_statements   = local.spanner_ddl_statements
+  processing_units = 100
 
   # Allow deletion for cleanup
   deletion_protection = false

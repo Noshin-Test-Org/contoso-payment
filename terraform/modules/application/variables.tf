@@ -107,6 +107,20 @@ variable "bigtable_env" {
   }
 }
 
+variable "spanner_env" {
+  type = object({
+    instance_name = string
+    database_name = string
+    project_id    = string
+  })
+  description = "Spanner environment variables"
+  default = {
+    instance_name = ""
+    database_name = ""
+    project_id    = ""
+  }
+}
+
 variable "service_account_key" {
   type        = string
   description = "Service account key JSON for Google Cloud authentication"

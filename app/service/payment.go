@@ -19,17 +19,19 @@ type PaymentService struct {
 	gcs         *GCSService
 	pubsub      *PubSubService
 	bigtable    *BigtableService
+	spanner     *SpannerService
 	serviceName string
 }
 
 // NewPaymentService creates a new payment service
-func NewPaymentService(repo *repository.PaymentRepository, processor *PaymentProcessor, gcs *GCSService, pubsub *PubSubService, bigtable *BigtableService, serviceName string) *PaymentService {
+func NewPaymentService(repo *repository.PaymentRepository, processor *PaymentProcessor, gcs *GCSService, pubsub *PubSubService, bigtable *BigtableService, spanner *SpannerService, serviceName string) *PaymentService {
 	return &PaymentService{
 		repo:        repo,
 		processor:   processor,
 		gcs:         gcs,
 		pubsub:      pubsub,
 		bigtable:    bigtable,
+		spanner:     spanner,
 		serviceName: serviceName,
 	}
 }
@@ -224,6 +226,35 @@ func (s *PaymentService) ProcessPayment(ctx context.Context, req *common.Payment
 				})
 			} else {
 				logging.Info("bigtable", "Payment event written to Bigtable", map[string]any{
+					"payment_id": payment.ID,
+					"status":     payment.Status,
+					"amount":     payment.Amount,
+					"currency":   payment.Currency,
+				})
+			}
+		}()
+	}
+
+	// Write payment record to Spanner (asynchronously to not block the response)
+	if s.spanner != nil {
+		go func() {
+			spannerCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+			defer cancel()
+
+			err := s.spanner.CreatePayment(
+				spannerCtx,
+				fmt.Sprintf("%d", payment.ID), // Convert int64 ID to string for Spanner
+				payment.Amount,
+				payment.Currency,
+				string(payment.Status),
+			)
+			if err != nil {
+				logging.WarnWithDetails("spanner", "Failed to create payment in Spanner", err.Error(), map[string]any{
+					"payment_id": payment.ID,
+					"status":     payment.Status,
+				})
+			} else {
+				logging.Info("spanner", "Payment created in Spanner", map[string]any{
 					"payment_id": payment.ID,
 					"status":     payment.Status,
 					"amount":     payment.Amount,

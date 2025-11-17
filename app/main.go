@@ -26,16 +26,18 @@ func main() {
 	// Load configuration
 	cfg := config.Load()
 	logging.Info("config", "Configuration loaded", map[string]any{
-		"server_port":    cfg.Server.Port,
-		"db_host":        cfg.Database.Host,
-		"db_port":        cfg.Database.Port,
-		"db_name":        cfg.Database.Database,
-		"gcs_bucket":     cfg.GCS.BucketName,
-		"gcs_project":    cfg.GCS.ProjectID,
-		"pubsub_topic":   cfg.PubSub.TopicName,
-		"pubsub_sub":     cfg.PubSub.SubscriptionName,
-		"pubsub_project": cfg.PubSub.ProjectID,
-		"pubsub_enabled": cfg.PubSub.Enabled,
+		"server_port":      cfg.Server.Port,
+		"db_host":          cfg.Database.Host,
+		"db_port":          cfg.Database.Port,
+		"db_name":          cfg.Database.Database,
+		"gcs_bucket":       cfg.GCS.BucketName,
+		"gcs_project":      cfg.GCS.ProjectID,
+		"pubsub_topic":     cfg.PubSub.TopicName,
+		"pubsub_sub":       cfg.PubSub.SubscriptionName,
+		"pubsub_project":   cfg.PubSub.ProjectID,
+		"pubsub_enabled":   cfg.PubSub.Enabled,
+		"bigtable_enabled": cfg.Bigtable.Enabled,
+		"spanner_enabled":  cfg.Spanner.Enabled,
 	})
 
 	// Initialize metrics
@@ -174,10 +176,40 @@ func main() {
 		logging.Info("bigtable", "Bigtable not configured, event storage features will not be available", nil)
 	}
 
-	logging.Info("service", "Initializing payment service", nil)
-	paymentService := service.NewPaymentService(paymentRepo, processor, gcsService, pubsubService, bigtableService, cfg.ServiceName)
+	// Initialize Spanner service (optional, gracefully handle errors)
+	var spannerService *service.SpannerService
+	if cfg.Spanner.Enabled {
+		logging.Info("spanner", "Initializing Spanner service", map[string]any{
+			"instance_name": cfg.Spanner.InstanceName,
+			"database_name": cfg.Spanner.DatabaseName,
+			"project_id":    cfg.Spanner.ProjectID,
+		})
+		var err error
+		spannerService, err = service.NewSpannerService(context.Background(), &cfg.Spanner)
+		if err != nil {
+			logging.ErrorWithDetails("spanner", "Failed to initialize Spanner service", err.Error(), map[string]any{
+				"instance_name": cfg.Spanner.InstanceName,
+				"database_name": cfg.Spanner.DatabaseName,
+			})
+		} else {
+			// Test Spanner connection
+			if err := spannerService.TestConnection(context.Background()); err != nil {
+				logging.ErrorWithDetails("spanner", "Spanner connection test failed", err.Error(), map[string]any{
+					"instance_name": cfg.Spanner.InstanceName,
+					"database_name": cfg.Spanner.DatabaseName,
+				})
+			} else {
+				logging.Info("spanner", "Spanner service initialized and tested successfully", nil)
+			}
+		}
+	} else {
+		logging.Info("spanner", "Spanner not configured, Spanner storage features will not be available", nil)
+	}
 
-	// Ensure GCS, Pub/Sub, and Bigtable clients are closed on shutdown
+	logging.Info("service", "Initializing payment service", nil)
+	paymentService := service.NewPaymentService(paymentRepo, processor, gcsService, pubsubService, bigtableService, spannerService, cfg.ServiceName)
+
+	// Ensure GCS, Pub/Sub, Bigtable, and Spanner clients are closed on shutdown
 	defer func() {
 		if gcsService != nil {
 			logging.Info("gcs", "Closing GCS service connection", nil)
@@ -190,6 +222,10 @@ func main() {
 		if bigtableService != nil {
 			logging.Info("bigtable", "Closing Bigtable service connection", nil)
 			_ = bigtableService.Close()
+		}
+		if spannerService != nil {
+			logging.Info("spanner", "Closing Spanner service connection", nil)
+			_ = spannerService.Close()
 		}
 	}()
 

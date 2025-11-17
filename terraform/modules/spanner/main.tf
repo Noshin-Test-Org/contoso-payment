@@ -21,7 +21,7 @@ resource "google_spanner_database" "main" {
   name                     = var.database_name
   version_retention_period = var.version_retention_period
   deletion_protection      = var.deletion_protection
-
+  # database_dialect         = "POSTGRESQL"
   # Enable Point-in-Time Recovery (PITR) if requested
   enable_drop_protection = var.enable_drop_protection
 

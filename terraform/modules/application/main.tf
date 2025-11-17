@@ -39,6 +39,9 @@ resource "kubernetes_config_map" "app_env" {
     BIGTABLE_INSTANCE_NAME   = var.bigtable_env.instance_name
     BIGTABLE_TABLE_NAME      = var.bigtable_env.table_name
     BIGTABLE_PROJECT_ID      = var.bigtable_env.project_id
+    SPANNER_INSTANCE_NAME    = var.spanner_env.instance_name
+    SPANNER_DATABASE_NAME    = var.spanner_env.database_name
+    SPANNER_PROJECT_ID       = var.spanner_env.project_id
   }
 }
 

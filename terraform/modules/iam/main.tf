@@ -76,6 +76,13 @@ resource "google_project_iam_member" "gsa_bigtable_user" {
   member  = "serviceAccount:${google_service_account.app_gsa.email}"
 }
 
+# Grant Spanner Database User role to the GSA for reading/writing data
+resource "google_project_iam_member" "gsa_spanner_database_user" {
+  project = var.project_id
+  role    = "roles/spanner.databaseUser"
+  member  = "serviceAccount:${google_service_account.app_gsa.email}"
+}
+
 # KSA annotated to impersonate GSA via Workload Identity (matching current main.tf)
 resource "kubernetes_service_account" "app_ksa" {
   count = var.enable_k8s ? 1 : 0
@@ -119,6 +126,7 @@ resource "google_service_account_key" "app_key" {
     google_project_iam_member.gsa_pubsub_publisher,
     google_project_iam_member.gsa_pubsub_subscriber,
     google_project_iam_member.gsa_pubsub_viewer,
-    google_project_iam_member.gsa_bigtable_user
+    google_project_iam_member.gsa_bigtable_user,
+    google_project_iam_member.gsa_spanner_database_user
   ]
 }

@@ -13,6 +13,7 @@ type Config struct {
 	Elasticsearch ElasticsearchConfig
 	PubSub        PubSubConfig
 	Bigtable      BigtableConfig
+	Spanner       SpannerConfig
 	ServiceName   string
 }
 
@@ -65,6 +66,13 @@ type BigtableConfig struct {
 	Enabled bool
 }
 
+type SpannerConfig struct {
+	InstanceName string
+	DatabaseName string
+	ProjectID    string
+	Enabled      bool
+}
+
 // Load loads and validates the application configuration from environment variables
 func Load() *Config {
 	cfg := &Config{
@@ -109,6 +117,12 @@ func Load() *Config {
 			ProjectID:    getEnvDefault("BIGTABLE_PROJECT_ID", ""),
 			// CredentialsFile: os.Getenv("GOOGLE_APPLICATION_CREDENTIALS"),
 			Enabled: os.Getenv("BIGTABLE_INSTANCE_NAME") != "" && os.Getenv("BIGTABLE_TABLE_NAME") != "",
+		},
+		Spanner: SpannerConfig{
+			InstanceName: os.Getenv("SPANNER_INSTANCE_NAME"),
+			DatabaseName: os.Getenv("SPANNER_DATABASE_NAME"),
+			ProjectID:    getEnvDefault("SPANNER_PROJECT_ID", ""),
+			Enabled:      os.Getenv("SPANNER_INSTANCE_NAME") != "" && os.Getenv("SPANNER_DATABASE_NAME") != "",
 		},
 		ServiceName: os.Getenv("SERVICE_NAME"),
 	}
