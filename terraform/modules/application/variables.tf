@@ -121,6 +121,22 @@ variable "spanner_env" {
   }
 }
 
+variable "kms_env" {
+  type = object({
+    project_id      = string
+    location        = string
+    keyring_name    = string
+    crypto_key_name = string
+  })
+  description = "KMS environment variables"
+  default = {
+    project_id      = ""
+    location        = "us-central1"
+    keyring_name    = ""
+    crypto_key_name = ""
+  }
+}
+
 variable "service_account_key" {
   type        = string
   description = "Service account key JSON for Google Cloud authentication"

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/xfabric-sec/terraform-rca-e2e/app/common"
@@ -20,11 +21,12 @@ type PaymentService struct {
 	pubsub      *PubSubService
 	bigtable    *BigtableService
 	spanner     *SpannerService
+	kms         *KMSService
 	serviceName string
 }
 
 // NewPaymentService creates a new payment service
-func NewPaymentService(repo *repository.PaymentRepository, processor *PaymentProcessor, gcs *GCSService, pubsub *PubSubService, bigtable *BigtableService, spanner *SpannerService, serviceName string) *PaymentService {
+func NewPaymentService(repo *repository.PaymentRepository, processor *PaymentProcessor, gcs *GCSService, pubsub *PubSubService, bigtable *BigtableService, spanner *SpannerService, kms *KMSService, serviceName string) *PaymentService {
 	return &PaymentService{
 		repo:        repo,
 		processor:   processor,
@@ -32,6 +34,7 @@ func NewPaymentService(repo *repository.PaymentRepository, processor *PaymentPro
 		pubsub:      pubsub,
 		bigtable:    bigtable,
 		spanner:     spanner,
+		kms:         kms,
 		serviceName: serviceName,
 	}
 }
@@ -80,6 +83,39 @@ func (s *PaymentService) ProcessPayment(ctx context.Context, req *common.Payment
 		"amount":     payment.Amount,
 		"currency":   payment.Currency,
 	})
+
+	// Encrypt sensitive metadata if KMS is available
+	if s.kms != nil && payment.Metadata != nil {
+		go func() {
+			kmsCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer cancel()
+
+			// Define sensitive fields to encrypt
+			sensitiveFields := map[string]interface{}{}
+			for key, value := range payment.Metadata {
+				// Encrypt customer_id, card_token, or any field containing "token", "card", "ssn", "secret"
+				if key == "customer_id" || key == "card_token" ||
+					contains(key, []string{"token", "card", "ssn", "secret", "password"}) {
+					sensitiveFields[key] = value
+				}
+			}
+
+			if len(sensitiveFields) > 0 {
+				encrypted, err := s.kms.EncryptSensitiveData(kmsCtx, sensitiveFields)
+				if err != nil {
+					logging.WarnWithDetails("kms", "Failed to encrypt sensitive metadata", err.Error(), map[string]any{
+						"payment_id":  payment.ID,
+						"field_count": len(sensitiveFields),
+					})
+				} else {
+					logging.Info("kms", "Sensitive metadata encrypted", map[string]any{
+						"payment_id":  payment.ID,
+						"field_count": len(encrypted),
+					})
+				}
+			}
+		}()
+	}
 
 	// Prepare processor request
 	processorReq := &common.ProcessorRequest{
@@ -304,4 +340,15 @@ func (s *PaymentService) ListPayments(limit, offset int) ([]*common.Payment, err
 	}
 
 	return s.repo.List(limit, offset)
+}
+
+// contains checks if a string contains any of the substrings (case-insensitive)
+func contains(s string, substrs []string) bool {
+	lower := strings.ToLower(s)
+	for _, substr := range substrs {
+		if strings.Contains(lower, strings.ToLower(substr)) {
+			return true
+		}
+	}
+	return false
 }

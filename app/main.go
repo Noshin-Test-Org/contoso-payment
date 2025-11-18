@@ -38,6 +38,7 @@ func main() {
 		"pubsub_enabled":   cfg.PubSub.Enabled,
 		"bigtable_enabled": cfg.Bigtable.Enabled,
 		"spanner_enabled":  cfg.Spanner.Enabled,
+		"kms_enabled":      cfg.KMS.Enabled,
 	})
 
 	// Initialize metrics
@@ -206,10 +207,41 @@ func main() {
 		logging.Info("spanner", "Spanner not configured, Spanner storage features will not be available", nil)
 	}
 
-	logging.Info("service", "Initializing payment service", nil)
-	paymentService := service.NewPaymentService(paymentRepo, processor, gcsService, pubsubService, bigtableService, spannerService, cfg.ServiceName)
+	// Initialize KMS service (optional, gracefully handle errors)
+	var kmsService *service.KMSService
+	if cfg.KMS.Enabled {
+		logging.Info("kms", "Initializing KMS service", map[string]any{
+			"keyring":    cfg.KMS.KeyRing,
+			"crypto_key": cfg.KMS.CryptoKey,
+			"location":   cfg.KMS.Location,
+			"project_id": cfg.KMS.ProjectID,
+		})
+		var err error
+		kmsService, err = service.NewKMSService(context.Background(), &cfg.KMS)
+		if err != nil {
+			logging.ErrorWithDetails("kms", "Failed to initialize KMS service", err.Error(), map[string]any{
+				"keyring":    cfg.KMS.KeyRing,
+				"crypto_key": cfg.KMS.CryptoKey,
+			})
+		} else {
+			// Test KMS connection
+			if err := kmsService.TestConnection(context.Background()); err != nil {
+				logging.ErrorWithDetails("kms", "KMS connection test failed", err.Error(), map[string]any{
+					"keyring":    cfg.KMS.KeyRing,
+					"crypto_key": cfg.KMS.CryptoKey,
+				})
+			} else {
+				logging.Info("kms", "KMS service initialized and tested successfully", nil)
+			}
+		}
+	} else {
+		logging.Info("kms", "KMS not configured, encryption features will not be available", nil)
+	}
 
-	// Ensure GCS, Pub/Sub, Bigtable, and Spanner clients are closed on shutdown
+	logging.Info("service", "Initializing payment service", nil)
+	paymentService := service.NewPaymentService(paymentRepo, processor, gcsService, pubsubService, bigtableService, spannerService, kmsService, cfg.ServiceName)
+
+	// Ensure GCS, Pub/Sub, Bigtable, Spanner, and KMS clients are closed on shutdown
 	defer func() {
 		if gcsService != nil {
 			logging.Info("gcs", "Closing GCS service connection", nil)
@@ -226,6 +258,10 @@ func main() {
 		if spannerService != nil {
 			logging.Info("spanner", "Closing Spanner service connection", nil)
 			_ = spannerService.Close()
+		}
+		if kmsService != nil {
+			logging.Info("kms", "Closing KMS service connection", nil)
+			_ = kmsService.Close()
 		}
 	}()
 

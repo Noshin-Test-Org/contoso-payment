@@ -4,6 +4,7 @@ go 1.22.2
 
 require (
 	cloud.google.com/go/bigtable v1.28.0
+	cloud.google.com/go/kms v1.18.3
 	cloud.google.com/go/pubsub v1.40.0
 	cloud.google.com/go/spanner v1.64.0
 	cloud.google.com/go/storage v1.41.0

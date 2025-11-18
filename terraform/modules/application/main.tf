@@ -42,6 +42,10 @@ resource "kubernetes_config_map" "app_env" {
     SPANNER_INSTANCE_NAME    = var.spanner_env.instance_name
     SPANNER_DATABASE_NAME    = var.spanner_env.database_name
     SPANNER_PROJECT_ID       = var.spanner_env.project_id
+    KMS_PROJECT_ID           = var.kms_env.project_id
+    KMS_LOCATION             = var.kms_env.location
+    KMS_KEYRING_NAME         = var.kms_env.keyring_name
+    KMS_CRYPTO_KEY_NAME      = var.kms_env.crypto_key_name
   }
 }
 

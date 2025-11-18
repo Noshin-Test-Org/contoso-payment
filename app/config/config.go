@@ -14,6 +14,7 @@ type Config struct {
 	PubSub        PubSubConfig
 	Bigtable      BigtableConfig
 	Spanner       SpannerConfig
+	KMS           KMSConfig
 	ServiceName   string
 }
 
@@ -73,6 +74,14 @@ type SpannerConfig struct {
 	Enabled      bool
 }
 
+type KMSConfig struct {
+	ProjectID string
+	Location  string
+	KeyRing   string
+	CryptoKey string
+	Enabled   bool
+}
+
 // Load loads and validates the application configuration from environment variables
 func Load() *Config {
 	cfg := &Config{
@@ -123,6 +132,13 @@ func Load() *Config {
 			DatabaseName: os.Getenv("SPANNER_DATABASE_NAME"),
 			ProjectID:    getEnvDefault("SPANNER_PROJECT_ID", ""),
 			Enabled:      os.Getenv("SPANNER_INSTANCE_NAME") != "" && os.Getenv("SPANNER_DATABASE_NAME") != "",
+		},
+		KMS: KMSConfig{
+			ProjectID: getEnvDefault("KMS_PROJECT_ID", ""),
+			Location:  getEnvDefault("KMS_LOCATION", "us-central1"),
+			KeyRing:   os.Getenv("KMS_KEYRING_NAME"),
+			CryptoKey: os.Getenv("KMS_CRYPTO_KEY_NAME"),
+			Enabled:   os.Getenv("KMS_KEYRING_NAME") != "" && os.Getenv("KMS_CRYPTO_KEY_NAME") != "",
 		},
 		ServiceName: os.Getenv("SERVICE_NAME"),
 	}

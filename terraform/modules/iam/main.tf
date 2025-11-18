@@ -83,6 +83,12 @@ resource "google_project_iam_member" "gsa_spanner_database_user" {
   member  = "serviceAccount:${google_service_account.app_gsa.email}"
 }
 
+resource "google_project_iam_member" "gsa_cloudkms_crypto_key_encrypter_decrypter" {
+  project = var.project_id
+  role    = "roles/cloudkms.cryptoKeyEncrypterDecrypter"
+  member  = "serviceAccount:${google_service_account.app_gsa.email}"
+}
+
 # KSA annotated to impersonate GSA via Workload Identity (matching current main.tf)
 resource "kubernetes_service_account" "app_ksa" {
   count = var.enable_k8s ? 1 : 0
@@ -127,6 +133,7 @@ resource "google_service_account_key" "app_key" {
     google_project_iam_member.gsa_pubsub_subscriber,
     google_project_iam_member.gsa_pubsub_viewer,
     google_project_iam_member.gsa_bigtable_user,
-    google_project_iam_member.gsa_spanner_database_user
+    google_project_iam_member.gsa_spanner_database_user,
+    google_project_iam_member.gsa_cloudkms_crypto_key_encrypter_decrypter,
   ]
 }

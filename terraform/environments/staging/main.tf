@@ -215,6 +215,14 @@ module "application" {
     project_id    = var.project_id
   }
 
+  # KMS environment - using values from kms module
+  kms_env = {
+    project_id      = var.project_id
+    location        = var.region
+    keyring_name    = module.kms.keyring_name
+    crypto_key_name = module.kms.crypto_key_name
+  }
+
   # Elasticsearch environment - using values from terraform.tfvars
   elasticsearch_env = {
     host     = var.elasticsearch_host
@@ -236,7 +244,8 @@ module "application" {
     module.storage,
     module.pubsub,
     module.bigtable,
-    module.spanner
+    module.spanner,
+    module.kms
   ]
 }
 
@@ -263,6 +272,26 @@ module "monitoring" {
     module.storage,
     module.pubsub,
     module.application
+  ]
+}
+
+module "kms" {
+  source = "../../modules/kms"
+
+  project_id   = var.project_id
+  keyring_name = "${local.name_prefix}-keyring"
+  key_name     = "spanner-encryption-key"
+  location     = var.region
+
+  # Grant access to service account
+  service_accounts = [
+    module.iam[0].service_account_email
+  ]
+
+  labels = local.common_labels
+
+  depends_on = [
+    module.iam
   ]
 }
 
