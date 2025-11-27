@@ -16,6 +16,12 @@ var (
 		Name: "payment_failures_total",
 		Help: "Total number of failed payments (for alerting when > 2)",
 	})
+
+	// Azure Blob Storage Payment Response Upload Failures
+	AzureBlobUploadFailures = prometheus.NewCounter(prometheus.CounterOpts{
+		Name: "azure_blob_upload_failures_total",
+		Help: "Total number of failed payment response uploads to Azure Blob Storage (for alerting when > 2)",
+	})
 )
 
 // Init initializes and registers all metrics
@@ -23,6 +29,7 @@ func Init() {
 	prometheus.MustRegister(
 		HTTPRequestsSuccess,
 		PaymentFailures,
+		AzureBlobUploadFailures,
 	)
 }
 
@@ -34,4 +41,9 @@ func RecordPaymentFailure() {
 // RecordSuccessfulRequest records successful HTTP requests
 func RecordSuccessfulRequest() {
 	HTTPRequestsSuccess.Inc()
+}
+
+// RecordAzureBlobUploadFailure records Azure Blob Storage payment response upload failure
+func RecordAzureBlobUploadFailure() {
+	AzureBlobUploadFailures.Inc()
 }

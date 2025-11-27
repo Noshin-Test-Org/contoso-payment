@@ -34,6 +34,19 @@ resource "kubernetes_manifest" "payment_failure_alert" {
                 summary     = "Payment failures detected"
                 description = "Payment service is experiencing failures. {{ $value }} payment failures in the last 5 minutes."
               }
+            },
+            {
+              alert = "AzureBlobUploadFailures"
+              expr  = "sum(increase(azure_blob_upload_failures_total[5m])) > 2"
+              for   = "0m"
+              labels = {
+                severity = "critical"
+                service  = var.app_name
+              }
+              annotations = {
+                summary     = "Azure Blob Upload Payment Response Failures detected"
+                description = "Azure Blob Upload Payment Response service is experiencing failures. {{ $value }} failures in the last 5 minutes."
+              }
             }
           ]
         }

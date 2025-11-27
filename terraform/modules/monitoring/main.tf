@@ -35,99 +35,31 @@ resource "helm_release" "prometheus_stack" {
   wait_for_jobs = true
   timeout       = 600
 
-  # Grafana configuration
-  set {
-    name  = "grafana.enabled"
-    value = "true"
-  }
-
-  set {
-    name  = "grafana.adminPassword"
-    value = var.grafana_admin_password
-  }
-
-  # Prometheus configuration
-  set {
-    name  = "prometheus.prometheusSpec.retention"
-    value = var.prometheus_retention
-  }
-
-  set {
-    name  = "prometheus.prometheusSpec.storageSpec.volumeClaimTemplate.spec.resources.requests.storage"
-    value = var.prometheus_storage_size
-  }
-
-  # Enable service monitors for application metrics
-  set {
-    name  = "prometheus.prometheusSpec.serviceMonitorSelectorNilUsesHelmValues"
-    value = "false"
-  }
-
-  set {
-    name  = "prometheus.prometheusSpec.podMonitorSelectorNilUsesHelmValues"
-    value = "false"
-  }
-
-  # AlertManager configuration
-  set {
-    name  = "alertmanager.enabled"
-    value = "true"
-  }
-
-  # Configure PagerDuty integration if provided
-  dynamic "set" {
-    for_each = var.pagerduty_integration_key != "" ? [1] : []
-    content {
-      name  = "alertmanager.config.global.pagerduty_url"
-      value = "https://events.pagerduty.com/v2/enqueue"
-    }
-  }
-
   values = [
     yamlencode({
-      alertmanager = {
-        config = {
-          global = {
-            pagerduty_url = "https://events.pagerduty.com/v2/enqueue"
-          }
-          route = {
-            group_by        = ["alertname"]
-            group_wait      = "10s"
-            group_interval  = "10s"
-            repeat_interval = "1h"
-            receiver        = "default"
-            routes = [
-              {
-                match = {
-                  alertname = "PaymentFailures"
-                }
-                receiver = "pagerduty"
-              }
-            ]
-          }
-          receivers = [
-            {
-              name = "default"
-            },
-            {
-              name = "pagerduty"
-              pagerduty_configs = [
-                {
-                  routing_key   = var.pagerduty_integration_key
-                  description   = "{{ range .Alerts }}{{ .Annotations.summary }}{{ end }}"
-                  client        = "Prometheus"
-                  client_url    = "{{ .ExternalURL }}"
-                  send_resolved = true
-                }
-              ]
-            }
-          ]
-        }
+      # Grafana configuration
+      grafana = {
+        enabled       = true
+        adminPassword = var.grafana_admin_password
       }
 
-      # Additional Prometheus configuration
+      # Prometheus configuration
       prometheus = {
         prometheusSpec = {
+          retention                              = var.prometheus_retention
+          serviceMonitorSelectorNilUsesHelmValues = false
+          podMonitorSelectorNilUsesHelmValues     = false
+          storageSpec = {
+            volumeClaimTemplate = {
+              spec = {
+                resources = {
+                  requests = {
+                    storage = var.prometheus_storage_size
+                  }
+                }
+              }
+            }
+          }
           additionalScrapeConfigs = [
             {
               job_name = "${var.app_name}-app"
@@ -149,6 +81,54 @@ resource "helm_release" "prometheus_stack" {
                   source_labels = ["__meta_kubernetes_endpoint_port_name"]
                   action        = "keep"
                   regex         = "http"
+                }
+              ]
+            }
+          ]
+        }
+      }
+
+      # AlertManager configuration
+      alertmanager = {
+        enabled = true
+        config = {
+          global = {
+            pagerduty_url = var.pagerduty_integration_key != "" ? "https://events.pagerduty.com/v2/enqueue" : null
+          }
+          route = {
+            group_by        = ["alertname"]
+            group_wait      = "10s"
+            group_interval  = "10s"
+            repeat_interval = "1h"
+            receiver        = "default"
+            routes = [
+              {
+                match = {
+                  alertname = "PaymentFailures"
+                }
+                receiver = "pagerduty"
+              },
+              {
+                match = {
+                  alertname = "AzureBlobUploadFailures"
+                }
+                receiver = "pagerduty"
+              }
+            ]
+          }
+          receivers = [
+            {
+              name = "default"
+            },
+            {
+              name = "pagerduty"
+              pagerduty_configs = [
+                {
+                  routing_key   = var.pagerduty_integration_key
+                  description   = "{{ range .Alerts }}{{ .Annotations.summary }}{{ end }}"
+                  client        = "Prometheus"
+                  client_url    = "{{ .ExternalURL }}"
+                  send_resolved = true
                 }
               ]
             }

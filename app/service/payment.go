@@ -18,6 +18,7 @@ type PaymentService struct {
 	repo        *repository.PaymentRepository
 	processor   *PaymentProcessor
 	gcs         *GCSService
+	azureBlob   *AzureBlobService
 	pubsub      *PubSubService
 	bigtable    *BigtableService
 	spanner     *SpannerService
@@ -26,11 +27,12 @@ type PaymentService struct {
 }
 
 // NewPaymentService creates a new payment service
-func NewPaymentService(repo *repository.PaymentRepository, processor *PaymentProcessor, gcs *GCSService, pubsub *PubSubService, bigtable *BigtableService, spanner *SpannerService, kms *KMSService, serviceName string) *PaymentService {
+func NewPaymentService(repo *repository.PaymentRepository, processor *PaymentProcessor, gcs *GCSService, azureBlob *AzureBlobService, pubsub *PubSubService, bigtable *BigtableService, spanner *SpannerService, kms *KMSService, serviceName string) *PaymentService {
 	return &PaymentService{
 		repo:        repo,
 		processor:   processor,
 		gcs:         gcs,
+		azureBlob:   azureBlob,
 		pubsub:      pubsub,
 		bigtable:    bigtable,
 		spanner:     spanner,
@@ -201,7 +203,7 @@ func (s *PaymentService) ProcessPayment(ctx context.Context, req *common.Payment
 					"payment_id": payment.ID,
 				})
 				// Record payment failure metrics for GCS bucket access failures
-				metrics.RecordPaymentFailure()
+				metrics.RecordAzureBlobUploadFailure()
 			} else {
 				// Update payment record with GCS file reference
 				payment.GCSFileReference = gcsFileRef
@@ -216,6 +218,27 @@ func (s *PaymentService) ProcessPayment(ctx context.Context, req *common.Payment
 						"gcs_file_reference": gcsFileRef,
 					})
 				}
+			}
+		}()
+	}
+
+	// Save payment response to Azure Blob Storage (asynchronously to not block the response)
+	if s.azureBlob != nil {
+		go func() {
+			azureCtx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+			defer cancel()
+
+			azureFileRef, azureErr := s.azureBlob.SavePaymentResponse(azureCtx, payment)
+			if azureErr != nil {
+				logging.WarnWithDetails("azure_blob", "Failed to save payment response to Azure Blob Storage", azureErr.Error(), map[string]any{
+					"payment_id": payment.ID,
+				})
+				metrics.RecordAzureBlobUploadFailure()
+			} else {
+				logging.Info("azure_blob", "Payment response saved to Azure Blob Storage", map[string]any{
+					"payment_id":           payment.ID,
+					"azure_file_reference": azureFileRef,
+				})
 			}
 		}()
 	}

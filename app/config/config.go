@@ -10,6 +10,7 @@ type Config struct {
 	Database      DatabaseConfig
 	Payment       PaymentConfig
 	GCS           GCSConfig
+	AzureBlob     AzureBlobConfig
 	Elasticsearch ElasticsearchConfig
 	PubSub        PubSubConfig
 	Bigtable      BigtableConfig
@@ -40,6 +41,15 @@ type GCSConfig struct {
 	BucketName          string
 	CredentialsFile     string
 	ProjectID           string
+	PaymentResponsePath string
+}
+
+type AzureBlobConfig struct {
+	AccountName         string
+	TenantID            string
+	ClientID            string
+	Audience            string
+	ContainerName       string
 	PaymentResponsePath string
 }
 
@@ -105,6 +115,14 @@ func Load() *Config {
 			CredentialsFile:     os.Getenv("GOOGLE_APPLICATION_CREDENTIALS"),
 			ProjectID:           getEnvDefault("GCS_PROJECT_ID", ""),
 			PaymentResponsePath: getEnvDefault("GCS_PAYMENT_RESPONSE_PATH", "payment-responses"),
+		},
+		AzureBlob: AzureBlobConfig{
+			AccountName:         os.Getenv("AZURE_STORAGE_ACCOUNT_NAME"),
+			TenantID:            os.Getenv("AZURE_TENANT_ID"),
+			ClientID:            os.Getenv("AZURE_CLIENT_ID"),
+			Audience:            os.Getenv("AZURE_AUDIENCE"),
+			ContainerName:       os.Getenv("AZURE_STORAGE_CONTAINER_NAME"),
+			PaymentResponsePath: getEnvDefault("AZURE_PAYMENT_RESPONSE_PATH", "payment-responses"),
 		},
 		Elasticsearch: ElasticsearchConfig{
 			Host:     getEnvDefault("ELASTICSEARCH_HOST", ""),

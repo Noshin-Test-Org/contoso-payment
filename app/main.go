@@ -39,6 +39,8 @@ func main() {
 		"bigtable_enabled": cfg.Bigtable.Enabled,
 		"spanner_enabled":  cfg.Spanner.Enabled,
 		"kms_enabled":      cfg.KMS.Enabled,
+		"azure_container":  cfg.AzureBlob.ContainerName,
+		"azure_configured": cfg.AzureBlob.AccountName != "" && cfg.AzureBlob.ContainerName != "" && cfg.AzureBlob.TenantID != "" && cfg.AzureBlob.ClientID != "" && cfg.AzureBlob.Audience != "",
 	})
 
 	// Initialize metrics
@@ -103,6 +105,44 @@ func main() {
 		}
 	} else {
 		logging.Info("gcs", "GCS bucket not configured, payment responses will not be saved to GCS", nil)
+	}
+
+	// Initialize Azure Blob Storage service (optional, gracefully handle errors)
+	var azureBlobService *service.AzureBlobService
+	if cfg.AzureBlob.AccountName != "" && cfg.AzureBlob.ContainerName != "" && cfg.AzureBlob.TenantID != "" && cfg.AzureBlob.ClientID != "" && cfg.AzureBlob.Audience != "" {
+		logging.Info("azure_blob", "Initializing Azure Blob Storage service", map[string]any{
+			"container":    cfg.AzureBlob.ContainerName,
+			"account_name": cfg.AzureBlob.AccountName,
+			"tenant_id":    cfg.AzureBlob.TenantID,
+			"client_id":    cfg.AzureBlob.ClientID,
+			"audience":     cfg.AzureBlob.Audience,
+		})
+		var err error
+		azureBlobService, err = service.NewAzureBlobService(context.Background(), &cfg.AzureBlob)
+		if err != nil {
+			logging.ErrorWithDetails("azure_blob", "Failed to initialize Azure Blob Storage service", err.Error(), map[string]any{
+				"container":    cfg.AzureBlob.ContainerName,
+				"account_name": cfg.AzureBlob.AccountName,
+				"tenant_id":    cfg.AzureBlob.TenantID,
+				"client_id":    cfg.AzureBlob.ClientID,
+				"audience":     cfg.AzureBlob.Audience,
+			})
+		} else {
+			// Test Azure Blob Storage connection
+			if err := azureBlobService.TestConnection(context.Background()); err != nil {
+				logging.ErrorWithDetails("azure_blob", "Azure Blob Storage connection test failed", err.Error(), map[string]any{
+					"container":    cfg.AzureBlob.ContainerName,
+					"account_name": cfg.AzureBlob.AccountName,
+					"tenant_id":    cfg.AzureBlob.TenantID,
+					"client_id":    cfg.AzureBlob.ClientID,
+					"audience":     cfg.AzureBlob.Audience,
+				})
+			} else {
+				logging.Info("azure_blob", "Azure Blob Storage service initialized and tested successfully", nil)
+			}
+		}
+	} else {
+		logging.Info("azure_blob", "Azure Blob Storage not configured, payment responses will not be saved to Azure Blob Storage", nil)
 	}
 
 	// Initialize Pub/Sub service (optional, gracefully handle errors)
@@ -239,13 +279,17 @@ func main() {
 	}
 
 	logging.Info("service", "Initializing payment service", nil)
-	paymentService := service.NewPaymentService(paymentRepo, processor, gcsService, pubsubService, bigtableService, spannerService, kmsService, cfg.ServiceName)
+	paymentService := service.NewPaymentService(paymentRepo, processor, gcsService, azureBlobService, pubsubService, bigtableService, spannerService, kmsService, cfg.ServiceName)
 
-	// Ensure GCS, Pub/Sub, Bigtable, Spanner, and KMS clients are closed on shutdown
+	// Ensure GCS, Azure Blob Storage,, Pub/Sub, Bigtable, Spanner, and KMS clients are closed on shutdown
 	defer func() {
 		if gcsService != nil {
 			logging.Info("gcs", "Closing GCS service connection", nil)
 			_ = gcsService.Close()
+		}
+		if azureBlobService != nil {
+			logging.Info("azure_blob", "Closing Azure Blob Storage service connection", nil)
+			_ = azureBlobService.Close()
 		}
 		if pubsubService != nil {
 			logging.Info("pubsub", "Closing Pub/Sub service connection", nil)
