@@ -71,6 +71,7 @@ resource "google_project_iam_member" "gsa_pubsub_viewer" {
 
 # Grant Bigtable User role to the GSA for reading/writing data
 resource "google_project_iam_member" "gsa_bigtable_user" {
+  count   = var.enable_bigtable ? 1 : 0
   project = var.project_id
   role    = "roles/bigtable.user"
   member  = "serviceAccount:${google_service_account.app_gsa.email}"

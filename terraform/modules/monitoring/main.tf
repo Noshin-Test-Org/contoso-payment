@@ -46,7 +46,7 @@ resource "helm_release" "prometheus_stack" {
       # Prometheus configuration
       prometheus = {
         prometheusSpec = {
-          retention                              = var.prometheus_retention
+          retention                               = var.prometheus_retention
           serviceMonitorSelectorNilUsesHelmValues = false
           podMonitorSelectorNilUsesHelmValues     = false
           storageSpec = {

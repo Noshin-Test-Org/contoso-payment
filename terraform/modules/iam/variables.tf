@@ -31,6 +31,12 @@ variable "enable_k8s" {
   default     = true
 }
 
+variable "enable_bigtable" {
+  type        = bool
+  description = "Enable Bigtable IAM permissions"
+  default     = false
+}
+
 variable "labels" {
   type        = map(string)
   description = "Labels to apply to all resources"

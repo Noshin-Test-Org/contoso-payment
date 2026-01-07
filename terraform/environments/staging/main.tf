@@ -53,6 +53,7 @@ module "iam" {
   kubernetes_service_account_name = local.service_account_name
   namespace                       = var.app_name
   enable_k8s                      = var.enable_k8s
+  enable_bigtable                 = var.enable_bigtable
 
   labels = local.common_labels
 
@@ -243,7 +244,6 @@ module "application" {
     module.iam,
     module.storage,
     module.pubsub,
-    module.bigtable,
     module.spanner,
     module.kms
   ]
