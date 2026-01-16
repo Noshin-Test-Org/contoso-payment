@@ -1,10 +1,32 @@
 #!/bin/bash
 APP_URL="http://localhost:8080"
 
+for arg in "$@"; do
+    case "$arg" in
+        --no-restore|-n)
+            RESTORE_ON_EXIT=false
+            ;;
+        --help|-h)
+            echo "Usage: $0 [--no-restore|-n]"
+            echo "  --no-restore, -n   Exit without restoring the database"
+            exit 0
+            ;;
+        *)
+            echo "Unknown option: $arg"
+            echo "Use --help for usage."
+            exit 1
+            ;;
+    esac
+done
+
 echo "🔥 Database Failure Alert Test"
 
 # Cleanup function to ensure database is started on exit
+RESTORE_ON_EXIT=true
 cleanup() {
+    if [[ "$RESTORE_ON_EXIT" != "true" ]]; then
+        return 0
+    fi
     echo ""
     echo "🧹 Cleanup: Ensuring database is started..."
     gcloud sql instances patch rca-e2e-staging-db-d140 --activation-policy=ALWAYS --quiet >/dev/null 2>&1
@@ -71,46 +93,65 @@ else
     fi
 fi
 
-echo ""
-echo "🚨 Step 2: Making payment requests (these will fail at database level)..."
+run_payment_requests() {
+    echo ""
+    echo "🚨 Step 2: Making payment requests (these will fail at database level)..."
 
-# Make valid payment requests that will fail due to DB being down
-for i in {1..4}; do
-    echo "🚨 Payment Request $i (DB unavailable):"
-    curl -s -X POST $APP_URL/make-payment \
-        -H "Content-Type: application/json" \
-        -d '{"amount": 1000, "currency": "USD", "description": "Test DB failure"}' | jq .
-    echo "   Metrics: $(get_metrics)"
-    sleep 2
+    # Make valid payment requests that will fail due to DB being down
+    for i in {1..4}; do
+        echo "🚨 Payment Request $i (DB unavailable):"
+        curl -s -X POST $APP_URL/make-payment \
+            -H "Content-Type: application/json" \
+            -d '{"amount": 1000, "currency": "USD", "description": "Test DB failure"}' | jq .
+        echo "   Metrics: $(get_metrics)"
+        sleep 2
+    done
+
+    echo ""
+    echo "📈 Final Failure Metrics:"
+    get_metrics
+
+    echo ""
+    echo "🔍 Check Alerts:"
+    echo "   Prometheus: http://localhost:9090/alerts"
+    echo "   AlertManager: http://localhost:9093/#/alerts"
+    echo ""
+    echo "💡 Alert should trigger if >2 failures occurred"
+    echo ""
+}
+
+while true; do
+    run_payment_requests
+
+    read -rp "Choose: [r]estore & exit, e[x]it without restore, [t]rigger again: " action
+    case "$action" in
+        r|R)
+            echo ""
+            echo "🔼 Step 3: Starting CloudSQL database instance..."
+            gcloud sql instances patch rca-e2e-staging-db-d140 --activation-policy=ALWAYS --quiet
+            
+            echo "⏰ Waiting for database to start..."
+            sleep 60
+            echo "✅ Database restore initiated!"
+            break
+            ;;
+        x|X)
+            RESTORE_ON_EXIT=false
+            echo ""
+            echo "⏸️  Database remains down"
+            echo "⚠️  Remember to restore manually:"
+            echo "   gcloud sql instances patch rca-e2e-staging-db-d140 --activation-policy=ALWAYS"
+            break
+            ;;
+        t|T)
+            echo ""
+            echo "🔁 Triggering alert again..."
+            ;;
+        *)
+            echo "Invalid choice. Please choose r, x, or t."
+            ;;
+    esac
 done
-
-echo ""
-echo "📈 Final Failure Metrics:"
-get_metrics
-
-echo ""
-echo "🔍 Check Alerts:"
-echo "   Prometheus: http://localhost:9090/alerts"
-echo "   AlertManager: http://localhost:9093/#/alerts"
-echo ""
-echo "💡 Alert should trigger if >2 failures occurred"
-echo ""
-
-read -rp "📋 Ready to restore database? (y/N): " restore_confirm
-if [[ $restore_confirm == [yY] ]]; then
-    echo ""
-    echo "🔼 Step 3: Starting CloudSQL database instance..."
-    gcloud sql instances patch rca-e2e-staging-db-d140 --activation-policy=ALWAYS --quiet
-    
-    echo "⏰ Waiting for database to start..."
-    sleep 60
-    echo "✅ Database restore initiated!"
-else
-    echo ""
-    echo "⏸️  Database remains down for continued testing"
-    echo "⚠️  Remember to restore manually:"
-    echo "   gcloud sql instances patch rca-e2e-staging-db-d140 --activation-policy=ALWAYS"
-fi
 
 echo ""
 echo "🎯 Test Complete!"
