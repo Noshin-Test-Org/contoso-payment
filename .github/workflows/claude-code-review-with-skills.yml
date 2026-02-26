@@ -69,21 +69,23 @@ jobs:
       - name: Run Claude Code Review with Skills
         id: claude-review
         uses: anthropics/claude-code-action@v1
+        env:
+          KUBECTL_APPROVED: "true"
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           prompt: |
             Review this PR with focus on infrastructure impact simulation.
 
+            IMPORTANT: You have pre-approved access to run kubectl and gcloud commands. Do NOT ask for permission - just run the commands directly.
+
             You have access to:
             - gcloud CLI (authenticated)
-            - az CLI (if AZURE_CREDENTIALS configured)
-            - aws CLI (if AWS credentials configured)
-            - kubectl (connected to GKE cluster)
+            - kubectl (connected to GKE cluster rca-e2e-staging-cluster)
 
             For Terraform/Infrastructure changes:
             1. Identify what resources are being modified
-            2. Use kubectl to check current namespace quotas: `kubectl get resourcequota -n rca-e2e`
-            3. Use kubectl to check current resource usage: `kubectl top pods -n rca-e2e`
+            2. Run: kubectl get resourcequota -n rca-e2e
+            3. Run: kubectl top pods -n rca-e2e  
             4. Simulate the impact of resource changes against quotas
             5. Check if IAM changes affect any running workloads
 
@@ -93,5 +95,5 @@ jobs:
             3. Search app/ code to find if permissions are actually used
             4. Report any features that will break
 
-            Output findings as structured review comments.
-          claude_args: "--max-turns 20"
+            Output findings as structured review comments on the PR.
+          claude_args: "--max-turns 30"
