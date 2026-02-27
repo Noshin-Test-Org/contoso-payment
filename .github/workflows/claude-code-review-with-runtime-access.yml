@@ -74,7 +74,42 @@ jobs:
           prompt: |
             /code-review --comment
 
-            You have access to: gcloud, kubectl, az, aws, gh CLI tools.
+            ## Available CLI Tools (authenticated and ready to use)
+
+            You have access to the following CLI tools. All credentials are pre-configured.
+            **Use the help commands to discover the full capabilities of each tool.**
+
+            ### gcloud (Google Cloud CLI)
+            - **Purpose**: Manage Google Cloud Platform resources (compute, storage, databases, IAM, networking, and 100+ GCP services)
+            - **Discover capabilities**: `gcloud help`, `gcloud help COMMAND`, `gcloud COMMAND --help`
+            - **Examples**: `gcloud container clusters list`, `gcloud compute instances list`, `gcloud iam service-accounts list`
+
+            ### kubectl (Kubernetes CLI)
+            - **Purpose**: Manage Kubernetes clusters, workloads, networking, storage, RBAC, and all K8s resources
+            - **Discover capabilities**: `kubectl --help`, `kubectl COMMAND --help`, `kubectl api-resources`
+            - **Examples**: `kubectl get pods -A`, `kubectl describe deployment NAME`, `kubectl logs POD_NAME`
+
+            ### az (Azure CLI)
+            - **Purpose**: Manage Microsoft Azure resources (VMs, AKS, storage, databases, networking, IAM, and all Azure services)
+            - **Discover capabilities**: `az --help`, `az COMMAND --help`, `az find "SEARCH_TERM"`
+            - **Examples**: `az account show`, `az aks list`, `az role assignment list`
+
+            ### aws (AWS CLI)
+            - **Purpose**: Manage Amazon Web Services resources (EC2, EKS, S3, RDS, IAM, Lambda, and all AWS services)
+            - **Discover capabilities**: `aws help`, `aws SERVICE help`, `aws SERVICE COMMAND help`
+            - **Examples**: `aws sts get-caller-identity`, `aws eks list-clusters`, `aws ec2 describe-instances`
+
+            ### gh (GitHub CLI)
+            - **Purpose**: Interact with GitHub (repositories, PRs, issues, actions, releases, and GitHub API)
+            - **Discover capabilities**: `gh help`, `gh COMMAND --help`
+            - **Examples**: `gh pr list`, `gh api repos/OWNER/REPO`, `gh run list`
+
+            ## Instructions
+            Use these CLI tools to validate infrastructure changes in this PR. Run help commands to discover what's possible, then use the appropriate commands to:
+            - Inspect current infrastructure state
+            - Verify IAM permissions and service account bindings
+            - Check running workloads that might be affected
+            - Compare proposed changes against live infrastructure
           claude_args: |
             --max-turns 30
             --allowedTools "Bash,Read,Glob,Grep,Edit,Write,WebFetch,WebSearch"
