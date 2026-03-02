@@ -51,6 +51,8 @@ jobs:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           use_bedrock: false
           use_vertex: false
+          claude_args: |
+            --allowedTools "Bash(gh pr comment:*),Bash(gh api:*),Bash(gcloud:*),Bash(kubectl:*),mcp__github__add_issue_comment,mcp__github__create_pull_request_review,Read,Glob,Grep"
           prompt: |
             You are performing a code review on PR #${{ github.event.pull_request.number }} in ${{ github.repository }}.
 
