@@ -1,45 +1,47 @@
-name: Claude Code Review
+name: Claude Code Review (Plain)
 
 on:
   pull_request:
     types: [opened, synchronize, ready_for_review, reopened]
-    # Optional: Only run on specific file changes
-    # paths:
-    #   - "src/**/*.ts"
-    #   - "src/**/*.tsx"
-    #   - "src/**/*.js"
-    #   - "src/**/*.jsx"
-    #
 
 jobs:
   claude-review:
-    # Optional: Filter by PR author
-    # if: |
-    #   github.event.pull_request.user.login == 'external-contributor' ||
-    #   github.event.pull_request.user.login == 'new-developer' ||
-    #   github.event.pull_request.author_association == 'FIRST_TIME_CONTRIBUTOR'
-
     runs-on: ubuntu-latest
     permissions:
       contents: read
-      pull-requests: read
-      issues: read
+      pull-requests: write
+      issues: write
       id-token: write
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
         with:
-          fetch-depth: 1
+          fetch-depth: 0
 
-      - name: Run Claude Code Review
+      - name: Run Claude Code Review (Plain - No Runtime Access)
         id: claude-review
         uses: anthropics/claude-code-action@v1
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
-          plugin_marketplaces: 'https://github.com/anthropics/claude-code.git'
-          plugins: 'code-review@claude-code-plugins'
-          prompt: '/code-review:code-review ${{ github.repository }}/pull/${{ github.event.pull_request.number }}'
-          # See https://github.com/anthropics/claude-code-action/blob/main/docs/usage.md
-          # or https://code.claude.com/docs/en/cli-reference for available options
+          use_bedrock: false
+          use_vertex: false
+          prompt: |
+            You are performing a code review on PR #${{ github.event.pull_request.number }} in ${{ github.repository }}.
 
+            IMPORTANT: This is the PLAIN code review workflow WITHOUT runtime access.
+            You do NOT have access to gcloud, kubectl, or any cloud CLI tools.
+
+            Please:
+            1. Review the code changes in this PR
+            2. Post a PR comment with your review findings
+            3. In your comment, clearly state: "🔍 **Plain Code Review** (no runtime access)"
+            4. If you try to run gcloud or kubectl commands, they will fail - this is expected
+
+            Focus on:
+            - Code quality and best practices
+            - Potential bugs or issues
+            - Security considerations
+            - Suggestions for improvement
+
+            Post your review as a PR comment.
