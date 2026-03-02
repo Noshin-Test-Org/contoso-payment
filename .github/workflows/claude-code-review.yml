@@ -19,7 +19,7 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Run Claude Code Review (Plain - No Runtime Access)
+      - name: Run Claude Code Review
         id: claude-review
         uses: anthropics/claude-code-action@v1
         with:
@@ -29,21 +29,8 @@ jobs:
           claude_args: |
             --allowedTools "Bash(gh pr comment:*),Bash(gh api:*),mcp__github__add_issue_comment,mcp__github__create_pull_request_review,Read,Glob,Grep"
           prompt: |
-            You are performing a code review on PR #${{ github.event.pull_request.number }} in ${{ github.repository }}.
+            Review PR #${{ github.event.pull_request.number }} in ${{ github.repository }}.
 
-            IMPORTANT: This is the PLAIN code review workflow WITHOUT runtime access.
-            You do NOT have access to gcloud, kubectl, or any cloud CLI tools.
+            Title your comment: "🔍 Code Review (Static Analysis)"
 
-            Please:
-            1. Review the code changes in this PR
-            2. Post a PR comment with your review findings
-            3. In your comment, clearly state: "🔍 **Plain Code Review** (no runtime access)"
-            4. If you try to run gcloud or kubectl commands, they will fail - this is expected
-
-            Focus on:
-            - Code quality and best practices
-            - Potential bugs or issues
-            - Security considerations
-            - Suggestions for improvement
-
-            Post your review as a PR comment.
+            Post a PR comment with your findings.
