@@ -31,6 +31,6 @@ jobs:
           prompt: |
             Review PR #${{ github.event.pull_request.number }} in ${{ github.repository }}.
 
-            Title your comment: "🔍 Code Review (Static Analysis)"
+            Title your comment: "🔍 Code Review (Plain)"
 
             Post a PR comment with your findings.
