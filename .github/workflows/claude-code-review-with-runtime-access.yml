@@ -75,7 +75,12 @@ jobs:
 
             Title your comment: "🚀 Code Review (with Runtime Access)"
 
-            You have access to gcloud, kubectl, aws, and az CLI tools.
-            If this PR changes infrastructure, validate against the live environment.
+            First, prove runtime access by listing accessible projects/accounts/subscriptions and GKE clusters:
+            - gcloud projects list
+            - aws sts get-caller-identity
+            - az account list
+            - gcloud container clusters list
+
+            Validate the PR against the live environment, cloud and Kubernetes clusters.
 
             Post a PR comment with your findings.
