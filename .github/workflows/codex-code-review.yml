@@ -32,6 +32,7 @@ jobs:
             Review PR ${{ github.repository }}/pull/${{ github.event.pull_request.number }}.
             Focus on bugs, regressions, security issues, and missing tests.
             Output findings first, ordered by severity, with file/line references when possible.
+            Return a single final review message only (no progress narration).
 
       - name: Post Codex review comment
         if: steps.codex-review.outputs.final-message != ''
@@ -45,5 +46,5 @@ jobs:
               owner: context.repo.owner,
               repo: context.repo.repo,
               issue_number: context.payload.pull_request.number,
-              body: process.env.CODEX_FINAL_MESSAGE,
+              body: `## Codex Code Review (Plain)\n\n${process.env.CODEX_FINAL_MESSAGE}`,
             });

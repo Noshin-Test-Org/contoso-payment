@@ -82,6 +82,7 @@ jobs:
             Use available runtime context when helpful.
             Focus on bugs, regressions, security issues, and missing tests.
             Output findings first, ordered by severity, with file/line references when possible.
+            Return a single final review message only (no progress narration).
 
       - name: Post Codex review comment
         if: steps.codex-review.outputs.final-message != ''
@@ -96,5 +97,5 @@ jobs:
               owner: context.repo.owner,
               repo: context.repo.repo,
               issue_number: Number(process.env.PR_NUMBER),
-              body: process.env.CODEX_FINAL_MESSAGE,
+              body: `## Codex Code Review (Runtime Access)\n\n${process.env.CODEX_FINAL_MESSAGE}`,
             });
