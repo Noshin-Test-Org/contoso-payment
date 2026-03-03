@@ -326,3 +326,6 @@ You can adjust:
 ```bash
 terraform destroy
 ```
+## CI Note
+
+This repo includes Codex and Claude PR review workflows.
