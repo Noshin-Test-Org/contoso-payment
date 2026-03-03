@@ -75,11 +75,14 @@ jobs:
 
             Title your comment: "🚀 Code Review (with Runtime Access)"
 
-            First, prove runtime access by listing accessible projects/accounts/subscriptions and GKE clusters:
+            First, prove runtime access by listing accessible projects/accounts/subscriptions and K8s clusters:
             - gcloud projects list
+            - gcloud container clusters list (GKE)
             - aws sts get-caller-identity
+            - aws eks list-clusters (EKS)
             - az account list
-            - gcloud container clusters list
+            - az aks list (AKS)
+            If a command fails, show only the essential error message, not verbose multi-line output.
 
             Validate the PR against the live environment, cloud and Kubernetes clusters.
 
