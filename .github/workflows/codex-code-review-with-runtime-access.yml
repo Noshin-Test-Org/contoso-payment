@@ -12,6 +12,7 @@ on:
 
 jobs:
   codex-review-with-runtime-access:
+    if: ${{ false }}
     runs-on: ubuntu-latest
     env:
       PR_NUMBER: ${{ github.event.pull_request.number || github.event.inputs.pr_number }}
