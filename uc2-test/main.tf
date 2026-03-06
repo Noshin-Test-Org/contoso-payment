@@ -13,15 +13,15 @@ terraform {
 }
 
 provider "google" {
-  project = "ordinal-gear-425404-f7"
-  region  = "us-central1"
+  project = var.gcp_project
+  region  = var.gcp_region
 }
 
 data "google_client_config" "default" {}
 
 data "google_container_cluster" "gke_cluster" {
-  name     = "rca-e2e-staging-cluster"
-  location = "us-central1-a"
+  name     = var.gke_cluster_name
+  location = var.gke_cluster_location
 }
 
 provider "kubernetes" {
@@ -32,23 +32,6 @@ provider "kubernetes" {
 
 resource "kubernetes_namespace_v1" "test" {
   metadata {
-    name = "uc2-test"
-  }
-}
-
-resource "kubernetes_resource_quota_v1" "test_quota" {
-  metadata {
-    name      = "uc2-test-quota"
-    namespace = kubernetes_namespace_v1.test.metadata[0].name
-  }
-
-  spec {
-    hard = {
-      "pods"            = "10"
-      "requests.cpu"    = "8"
-      "requests.memory" = "16Gi"
-      "limits.cpu"      = "12"
-      "limits.memory"   = "24Gi"
-    }
+    name = var.namespace_name
   }
 }
