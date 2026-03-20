@@ -46,6 +46,7 @@ variable "db_env" {
     database        = string
     sslmode         = string
     connection_name = string
+    pool_size       = number
   })
   description = "Database environment variables"
 }

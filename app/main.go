@@ -60,6 +60,12 @@ func main() {
 
 	// Initialize database
 	db := mustInitDB(cfg)
+	if cfg.Database.PoolSize > 0 {
+		db.SetMaxOpenConns(cfg.Database.PoolSize)
+		logging.Info("database", "Connection pool size configured", map[string]any{
+			"pool_size": cfg.Database.PoolSize,
+		})
+	}
 	defer func() {
 		if db != nil {
 			logging.Info("database", "Closing database connection", nil)

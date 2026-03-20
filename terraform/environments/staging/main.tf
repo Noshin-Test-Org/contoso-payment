@@ -174,7 +174,7 @@ module "application" {
   app_image            = var.app_image
   service_name         = "${local.name_prefix}-app"
   service_account_name = module.iam[0].kubernetes_service_account_name
-  replicas             = 1
+  replicas             = 3
   enable_k8s           = var.enable_k8s
 
   # Database environment - using generated values from Cloud SQL module
@@ -186,6 +186,7 @@ module "application" {
     database        = module.cloud_sql.database_name
     sslmode         = "disable"
     connection_name = module.cloud_sql.connection_name
+    pool_size       = 5
   }
 
   # GCS environment - using actual bucket name from storage module
@@ -249,6 +250,86 @@ module "application" {
   ]
 }
 
+# Worker Application Module
+module "worker_application" {
+  count  = var.enable_k8s ? 1 : 0
+  source = "../../modules/application"
+
+  app_name             = "${local.name_prefix}-worker"
+  namespace            = var.app_name
+  app_image            = var.app_image
+  service_name         = "${local.name_prefix}-worker"
+  service_account_name = module.iam[0].kubernetes_service_account_name
+  replicas             = 2
+  enable_k8s           = var.enable_k8s
+
+  # Same database config and pool_size as the main app
+  db_env = {
+    host            = "127.0.0.1"
+    port            = "5432"
+    user            = module.cloud_sql.database_user
+    password        = module.cloud_sql.database_password
+    database        = module.cloud_sql.database_name
+    sslmode         = "disable"
+    connection_name = module.cloud_sql.connection_name
+    pool_size       = 5
+  }
+
+  gcs_env = {
+    bucket_name     = var.enable_storage ? module.storage[0].bucket_name : ""
+    bucket_location = var.region
+    project_id      = var.project_id
+  }
+
+  pubsub_env = {
+    topic_name        = var.enable_pubsub ? module.pubsub[0].topic_name : ""
+    subscription_name = var.enable_pubsub ? module.pubsub[0].subscription_name : ""
+    project_id        = var.project_id
+  }
+
+  bigtable_env = {
+    instance_name = var.enable_bigtable ? module.bigtable[0].instance_name : ""
+    table_name    = var.enable_bigtable ? module.bigtable[0].table_name : ""
+    project_id    = var.project_id
+  }
+
+  spanner_env = {
+    instance_name = module.spanner.instance_name
+    database_name = module.spanner.database_name
+    project_id    = var.project_id
+  }
+
+  kms_env = {
+    project_id      = var.project_id
+    location        = var.region
+    keyring_name    = module.kms.keyring_name
+    crypto_key_name = module.kms.crypto_key_name
+  }
+
+  elasticsearch_env = {
+    host     = var.elasticsearch_host
+    port     = var.elasticsearch_port
+    user     = var.elasticsearch_user
+    password = var.elasticsearch_password
+    index    = var.elasticsearch_index
+    enabled  = var.enable_logging
+  }
+
+  service_account_key = module.iam[0].service_account_key
+
+  labels = local.common_labels
+
+  depends_on = [
+    module.gke_cluster,
+    module.cloud_sql,
+    module.iam,
+    module.storage,
+    module.pubsub,
+    module.spanner,
+    module.kms
+  ]
+}
+
 # Monitoring Module
 module "monitoring" {
   count  = var.enable_k8s && var.enable_monitoring ? 1 : 0
@@ -271,7 +352,8 @@ module "monitoring" {
     module.iam,
     module.storage,
     module.pubsub,
-    module.application
+    module.application,
+    module.worker_application
   ]
 }
 

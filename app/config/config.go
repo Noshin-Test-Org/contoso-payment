@@ -2,6 +2,7 @@ package config
 
 import (
 	"os"
+	"strconv"
 	"time"
 )
 
@@ -30,6 +31,7 @@ type DatabaseConfig struct {
 	Password string
 	Database string
 	SSLMode  string
+	PoolSize int // max open connections per pod; 0 = unlimited (default)
 }
 
 type PaymentConfig struct {
@@ -105,6 +107,7 @@ func Load() *Config {
 			Password: os.Getenv("DB_PASSWORD"),
 			Database: os.Getenv("DB_NAME"),
 			SSLMode:  getEnvDefault("DB_SSLMODE", "disable"),
+			PoolSize: getEnvIntDefault("DB_POOL_SIZE", 0),
 		},
 		Payment: PaymentConfig{
 			ProcessorURL:     getEnvDefault("PAYMENT_PROCESSOR_URL", "http://fake-processor:8080"),
@@ -172,6 +175,15 @@ func Load() *Config {
 func getEnvDefault(key, defaultValue string) string {
 	if value := os.Getenv(key); value != "" {
 		return value
+	}
+	return defaultValue
+}
+
+func getEnvIntDefault(key string, defaultValue int) int {
+	if value := os.Getenv(key); value != "" {
+		if i, err := strconv.Atoi(value); err == nil {
+			return i
+		}
 	}
 	return defaultValue
 }

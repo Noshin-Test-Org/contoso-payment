@@ -29,6 +29,7 @@ resource "kubernetes_config_map" "app_env" {
     DB_NAME                  = var.db_env.database
     DB_SSLMODE               = var.db_env.sslmode
     CLOUD_SQL_CONNECTION     = var.db_env.connection_name
+    DB_POOL_SIZE             = tostring(var.db_env.pool_size)
     ELASTICSEARCH_HOST       = var.elasticsearch_env.host
     ELASTICSEARCH_PORT       = tostring(var.elasticsearch_env.port)
     ELASTICSEARCH_INDEX      = var.elasticsearch_env.index
