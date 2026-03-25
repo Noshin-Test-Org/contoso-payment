@@ -407,6 +407,69 @@ func (s *PaymentService) ListPayments(limit, offset int) ([]*common.Payment, err
 	return s.repo.List(limit, offset)
 }
 
+// VerifyPayment performs cross-store verification by comparing PostgreSQL and Spanner records
+func (s *PaymentService) VerifyPayment(ctx context.Context, id int64) (*common.VerificationResult, error) {
+	result := &common.VerificationResult{PaymentID: id}
+
+	// Step 1: Read from PostgreSQL (primary store)
+	pgPayment, err := s.repo.GetByID(id)
+	if err != nil {
+		result.PostgresFound = false
+		result.Message = "Payment not found in primary store"
+		return result, nil
+	}
+	result.PostgresFound = true
+
+	// Step 2: Read from Spanner (distributed ledger)
+	if s.spanner == nil {
+		result.Message = "Spanner not configured, verification skipped"
+		result.Verified = true
+		return result, nil
+	}
+
+	spannerPayment, err := s.spanner.GetPayment(ctx, fmt.Sprintf("%d", id))
+	if err != nil {
+		result.SpannerFound = false
+		result.Verified = false
+		result.Message = "Payment not found in distributed ledger — possible data consistency issue"
+		logging.Warn("verification", "Payment missing from Spanner", map[string]any{
+			"payment_id": id,
+			"error":      err.Error(),
+		})
+		return result, nil
+	}
+	result.SpannerFound = true
+
+	// Step 3: Compare records across stores
+	result.AmountMatch = pgPayment.Amount == spannerPayment.Amount
+	result.CurrencyMatch = pgPayment.Currency == spannerPayment.Currency
+	result.StatusMatch = string(pgPayment.Status) == spannerPayment.Status
+
+	if result.AmountMatch && result.CurrencyMatch && result.StatusMatch {
+		result.Verified = true
+		result.Message = "Payment verified across all stores"
+	} else {
+		result.Verified = false
+		mismatches := []string{}
+		if !result.AmountMatch {
+			mismatches = append(mismatches, fmt.Sprintf("amount (pg=%d, spanner=%d)", pgPayment.Amount, spannerPayment.Amount))
+		}
+		if !result.CurrencyMatch {
+			mismatches = append(mismatches, fmt.Sprintf("currency (pg=%s, spanner=%s)", pgPayment.Currency, spannerPayment.Currency))
+		}
+		if !result.StatusMatch {
+			mismatches = append(mismatches, fmt.Sprintf("status (pg=%s, spanner=%s)", pgPayment.Status, spannerPayment.Status))
+		}
+		result.Message = fmt.Sprintf("Data mismatch detected: %s", strings.Join(mismatches, ", "))
+		logging.Warn("verification", "Cross-store mismatch detected", map[string]any{
+			"payment_id": id,
+			"mismatches": mismatches,
+		})
+	}
+
+	return result, nil
+}
+
 // contains checks if a string contains any of the substrings (case-insensitive)
 func contains(s string, substrs []string) bool {
 	lower := strings.ToLower(s)

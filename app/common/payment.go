@@ -60,6 +60,18 @@ type ProcessorResponse struct {
 	Data          map[string]any `json:"data,omitempty"`
 }
 
+// VerificationResult represents the result of cross-store payment verification
+type VerificationResult struct {
+	PaymentID     int64  `json:"payment_id"`
+	Verified      bool   `json:"verified"`
+	PostgresFound bool   `json:"postgres_found"`
+	SpannerFound  bool   `json:"spanner_found"`
+	AmountMatch   bool   `json:"amount_match,omitempty"`
+	CurrencyMatch bool   `json:"currency_match,omitempty"`
+	StatusMatch   bool   `json:"status_match,omitempty"`
+	Message       string `json:"message"`
+}
+
 // IsValid checks if the payment request is valid
 func (pr *PaymentRequest) IsValid() error {
 	if pr.Amount <= 0 {

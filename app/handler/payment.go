@@ -203,6 +203,44 @@ func (h *PaymentHandler) ListPayments(w http.ResponseWriter, r *http.Request) {
 	h.respondWithJSON(w, http.StatusOK, response)
 }
 
+// VerifyPayment handles GET /payments/{id}/verify requests
+func (h *PaymentHandler) VerifyPayment(w http.ResponseWriter, r *http.Request) {
+	var statusCode int
+	defer func() {
+		if statusCode == 200 {
+			metrics.RecordSuccessfulRequest()
+		}
+	}()
+
+	idStr := chi.URLParam(r, "id")
+	logging.InfoWithAddr("verification", "Verifying payment across stores", r.RemoteAddr, map[string]any{"payment_id": idStr})
+
+	id, err := strconv.ParseInt(idStr, 10, 64)
+	if err != nil {
+		statusCode = http.StatusBadRequest
+		h.respondWithError(w, http.StatusBadRequest, "Invalid payment ID", err.Error())
+		return
+	}
+
+	ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
+	defer cancel()
+
+	result, err := h.paymentService.VerifyPayment(ctx, id)
+	if err != nil {
+		statusCode = h.getHTTPStatusFromDomainError(err)
+		h.respondWithDomainError(w, err)
+		return
+	}
+
+	logging.InfoWithAddr("verification", "Payment verification complete", r.RemoteAddr, map[string]any{
+		"payment_id": id,
+		"verified":   result.Verified,
+	})
+
+	statusCode = http.StatusOK
+	h.respondWithJSON(w, http.StatusOK, result)
+}
+
 // respondWithJSON sends a JSON response
 func (h *PaymentHandler) respondWithJSON(w http.ResponseWriter, statusCode int, payload any) {
 	w.Header().Set("Content-Type", "application/json")

@@ -363,6 +363,7 @@ func main() {
 	logging.Info("router", "Registering payment API endpoints", nil)
 	router.Post("/make-payment", paymentHandler.MakePayment)
 	router.Get("/payments/{id}", paymentHandler.GetPayment)
+	router.Get("/payments/{id}/verify", paymentHandler.VerifyPayment)
 	router.Get("/payments", paymentHandler.ListPayments)
 
 	// Start server
@@ -373,6 +374,7 @@ func main() {
 			"POST /make-payment - Process new payment",
 			"GET /payments - List payments",
 			"GET /payments/{id} - Get payment details",
+			"GET /payments/{id}/verify - Cross-store payment verification",
 			"GET /healthz - Health check",
 			"GET /metrics - Prometheus metrics",
 		},
