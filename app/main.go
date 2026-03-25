@@ -284,8 +284,29 @@ func main() {
 		logging.Info("kms", "KMS not configured, encryption features will not be available", nil)
 	}
 
+	// Initialize Sardine fraud detection service (optional, gracefully handle errors)
+	var sardineService *service.SardineService
+	if cfg.Sardine.Enabled {
+		logging.Info("sardine", "Initializing Sardine fraud detection service", map[string]any{
+			"base_url": cfg.Sardine.BaseURL,
+		})
+		var err error
+		sardineService, err = service.NewSardineService(&cfg.Sardine)
+		if err != nil {
+			logging.ErrorWithDetails("sardine", "Failed to initialize Sardine service", err.Error(), nil)
+		} else {
+			if err := sardineService.TestConnection(context.Background()); err != nil {
+				logging.ErrorWithDetails("sardine", "Sardine connection test failed", err.Error(), nil)
+			} else {
+				logging.Info("sardine", "Sardine fraud detection service initialized successfully", nil)
+			}
+		}
+	} else {
+		logging.Info("sardine", "Sardine not configured, fraud screening will not be available", nil)
+	}
+
 	logging.Info("service", "Initializing payment service", nil)
-	paymentService := service.NewPaymentService(paymentRepo, processor, gcsService, azureBlobService, pubsubService, bigtableService, spannerService, kmsService, cfg.ServiceName)
+	paymentService := service.NewPaymentService(paymentRepo, processor, gcsService, azureBlobService, pubsubService, bigtableService, spannerService, kmsService, sardineService, cfg.ServiceName)
 
 	// Ensure GCS, Azure Blob Storage,, Pub/Sub, Bigtable, Spanner, and KMS clients are closed on shutdown
 	defer func() {

@@ -17,6 +17,7 @@ type Config struct {
 	Bigtable      BigtableConfig
 	Spanner       SpannerConfig
 	KMS           KMSConfig
+	Sardine       SardineConfig
 	ServiceName   string
 }
 
@@ -94,6 +95,13 @@ type KMSConfig struct {
 	Enabled   bool
 }
 
+type SardineConfig struct {
+	APIKey         string
+	BaseURL        string
+	BlockThreshold float64
+	Enabled        bool
+}
+
 // Load loads and validates the application configuration from environment variables
 func Load() *Config {
 	cfg := &Config{
@@ -160,6 +168,12 @@ func Load() *Config {
 			KeyRing:   os.Getenv("KMS_KEYRING_NAME"),
 			CryptoKey: os.Getenv("KMS_CRYPTO_KEY_NAME"),
 			Enabled:   os.Getenv("KMS_KEYRING_NAME") != "" && os.Getenv("KMS_CRYPTO_KEY_NAME") != "",
+		},
+		Sardine: SardineConfig{
+			APIKey:         os.Getenv("SARDINE_API_KEY"),
+			BaseURL:        getEnvDefault("SARDINE_BASE_URL", "https://api.sardine.ai"),
+			BlockThreshold: 75.0,
+			Enabled:        os.Getenv("SARDINE_API_KEY") != "",
 		},
 		ServiceName: os.Getenv("SERVICE_NAME"),
 	}

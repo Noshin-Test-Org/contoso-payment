@@ -23,11 +23,12 @@ type PaymentService struct {
 	bigtable    *BigtableService
 	spanner     *SpannerService
 	kms         *KMSService
+	sardine     *SardineService
 	serviceName string
 }
 
 // NewPaymentService creates a new payment service
-func NewPaymentService(repo *repository.PaymentRepository, processor *PaymentProcessor, gcs *GCSService, azureBlob *AzureBlobService, pubsub *PubSubService, bigtable *BigtableService, spanner *SpannerService, kms *KMSService, serviceName string) *PaymentService {
+func NewPaymentService(repo *repository.PaymentRepository, processor *PaymentProcessor, gcs *GCSService, azureBlob *AzureBlobService, pubsub *PubSubService, bigtable *BigtableService, spanner *SpannerService, kms *KMSService, sardine *SardineService, serviceName string) *PaymentService {
 	return &PaymentService{
 		repo:        repo,
 		processor:   processor,
@@ -37,6 +38,7 @@ func NewPaymentService(repo *repository.PaymentRepository, processor *PaymentPro
 		bigtable:    bigtable,
 		spanner:     spanner,
 		kms:         kms,
+		sardine:     sardine,
 		serviceName: serviceName,
 	}
 }
@@ -46,6 +48,46 @@ func (s *PaymentService) ProcessPayment(ctx context.Context, req *common.Payment
 	// Validate request
 	if err := req.IsValid(); err != nil {
 		return nil, err
+	}
+
+	// Run fraud screening before processing
+	if s.sardine != nil {
+		fraudReq := &FraudCheckRequest{
+			Amount:      req.Amount,
+			Currency:    req.Currency,
+			PaymentType: "card",
+		}
+		if req.Metadata != nil {
+			if email, ok := req.Metadata["email"].(string); ok {
+				fraudReq.Email = email
+			}
+			if customerID, ok := req.Metadata["customer_id"].(string); ok {
+				fraudReq.CustomerID = customerID
+			}
+			if ip, ok := req.Metadata["ip_address"].(string); ok {
+				fraudReq.IPAddress = ip
+			}
+		}
+
+		fraudResp, fraudErr := s.sardine.CheckTransactionRisk(ctx, fraudReq)
+		if fraudErr != nil {
+			logging.WarnWithDetails("sardine", "Fraud check failed, proceeding with payment", fraudErr.Error(), map[string]any{
+				"amount":   req.Amount,
+				"currency": req.Currency,
+			})
+		} else if fraudResp.Action == "block" {
+			logging.Warn("sardine", "Payment blocked by fraud detection", map[string]any{
+				"risk_level": fraudResp.RiskLevel,
+				"score":      fraudResp.Score,
+				"signals":    fraudResp.Signals,
+				"request_id": fraudResp.RequestID,
+			})
+			return nil, &common.Error{
+				Type:    common.ErrorTypeValidation,
+				Message: "Payment declined by risk assessment",
+				Details: fmt.Sprintf("risk_level=%s score=%.1f", fraudResp.RiskLevel, fraudResp.Score),
+			}
+		}
 	}
 
 	// Create payment record
