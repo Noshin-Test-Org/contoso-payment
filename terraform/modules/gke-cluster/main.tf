@@ -102,7 +102,7 @@ resource "google_container_cluster" "cluster" {
 
 # Primary Node Pool
 resource "google_container_node_pool" "primary" {
-  name     = "${var.cluster_name}-primary-pool"
+  name     = "${var.cluster_name}-pool"
   location = var.zone
   cluster  = google_container_cluster.cluster.name
 
