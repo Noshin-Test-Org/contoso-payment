@@ -46,27 +46,6 @@ output "bigtable_table_name" {
   value       = var.enable_bigtable ? module.bigtable[0].table_name : null
 }
 
-# OpenSearch Information
-output "opensearch_domain_name" {
-  description = "OpenSearch domain name"
-  value       = var.enable_opensearch ? module.opensearch[0].domain_name : null
-}
-
-output "opensearch_domain_endpoint" {
-  description = "OpenSearch domain endpoint (HTTPS)"
-  value       = var.enable_opensearch ? module.opensearch[0].domain_endpoint : null
-}
-
-output "opensearch_kibana_endpoint" {
-  description = "OpenSearch Kibana dashboard endpoint"
-  value       = var.enable_opensearch ? module.opensearch[0].kibana_endpoint : null
-}
-
-output "opensearch_domain_arn" {
-  description = "OpenSearch domain ARN"
-  value       = var.enable_opensearch ? module.opensearch[0].domain_arn : null
-}
-
 # Service Account Information
 output "service_account_email" {
   description = "Google Service Account email"
@@ -112,7 +91,6 @@ output "environment_summary" {
       storage     = var.enable_storage
       pubsub      = var.enable_pubsub
       bigtable    = var.enable_bigtable
-      opensearch  = var.enable_opensearch
       monitoring  = var.enable_k8s && var.enable_monitoring
     }
   }

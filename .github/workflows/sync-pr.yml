@@ -1,0 +1,105 @@
+# =============================================================================
+# Sync PRs to Target Repos
+# =============================================================================
+#
+# SETUP GUIDE
+# -----------
+# 1. GitHub App
+#    - App must be installed on this repo and all target repos
+#    - Add the following secrets to this repo:
+#      Settings → Secrets and variables → Actions → New repository secret
+#      Name: APP_ID          → numeric App ID
+#      Name: APP_PRIVATE_KEY → full contents of the .pem file
+#    - The same app credentials are shared with sync-code.yml
+#
+# 2. PR filter
+#    - Only PRs whose title contains "UC" are synced
+#    - To change the filter, update the `if:` condition on the job (line ~36)
+#
+# 3. Adding a new target repo
+#    - Install the GitHub App on the new target repo's org/repo
+#    - Add an entry to the matrix below with `target` and `target_org`
+#
+# =============================================================================
+
+name: Sync PRs to target repos
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, edited]
+
+jobs:
+  sync-pr:
+    name: Sync PR to ${{ matrix.target }}
+    if: contains(github.event.pull_request.title, 'UC')
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: cielara-sandbox1/contoso-payment
+            target_org: cielara-sandbox1
+          - target: cielara-sandbox2/contoso-payment
+            target_org: cielara-sandbox2
+          - target: cielara-sandbox3/contoso-payment
+            target_org: cielara-sandbox3
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          ref: ${{ github.event.pull_request.head.sha }}
+
+      - name: Generate GitHub App token
+        id: app-token
+        uses: actions/create-github-app-token@v1
+        with:
+          app-id: ${{ secrets.APP_ID }}
+          private-key: ${{ secrets.APP_PRIVATE_KEY }}
+          owner: ${{ matrix.target_org }}
+
+      - name: Sync branch and open PR in ${{ matrix.target }}
+        env:
+          TOKEN: ${{ steps.app-token.outputs.token }}
+          TARGET: ${{ matrix.target }}
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          PR_BODY: ${{ github.event.pull_request.body }}
+          PR_BRANCH: ${{ github.event.pull_request.head.ref }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+        run: |
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git config user.name "github-actions[bot]"
+
+          git clone "https://x-access-token:${TOKEN}@github.com/${TARGET}.git" target-repo
+
+          rsync -a --delete \
+            --exclude='.git' \
+            --exclude='.github/workflows' \
+            --exclude='README.md' \
+            --exclude='.gitignore' \
+            ./ target-repo/
+
+          cd target-repo
+          git checkout -B "${PR_BRANCH}"
+          git add -A
+
+          if git diff --staged --quiet; then
+            echo "No changes to sync"
+            exit 0
+          fi
+
+          git commit -m "${PR_TITLE}"
+          git push origin "${PR_BRANCH}" --force
+
+          EXISTING=$(gh pr list --repo "${TARGET}" --head "${PR_BRANCH}" --json number -q '.[0].number')
+
+          if [ -z "${EXISTING}" ]; then
+            BODY="Synced from [${GITHUB_REPOSITORY}#${PR_NUMBER}](https://github.com/${GITHUB_REPOSITORY}/pull/${PR_NUMBER})"$'\n\n'"${PR_BODY}"
+            gh pr create \
+              --repo "${TARGET}" \
+              --title "${PR_TITLE}" \
+              --body "${BODY}" \
+              --head "${PR_BRANCH}" \
+              --base main
+          fi

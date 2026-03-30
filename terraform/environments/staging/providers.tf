@@ -25,14 +25,3 @@ provider "helm" {
     cluster_ca_certificate = var.enable_k8s ? base64decode(module.gke_cluster[0].cluster_ca_certificate) : null
   }
 }
-
-# AWS Provider (for OpenSearch)
-provider "aws" {
-  region  = var.aws_region
-  profile = var.aws_profile != "" ? var.aws_profile : null
-  # Credentials can be provided via:
-  # - AWS profile (recommended for SSO): set aws_profile variable
-  # - Environment variables: AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY
-  # - AWS credentials file (~/.aws/credentials)
-  # - IAM role (if running on EC2)
-}
