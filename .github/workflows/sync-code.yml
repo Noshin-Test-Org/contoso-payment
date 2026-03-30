@@ -71,7 +71,8 @@ jobs:
             --exclude='README.md' \
             --exclude='.gitignore' \
             --exclude='ci.tfvars' \
-            ./ target-repo/
+            --exclude='target-repo' \
+            ./ target-repo/ || [ $? -eq 24 ]
 
           cd target-repo
           git add -A

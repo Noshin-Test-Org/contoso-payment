@@ -68,8 +68,8 @@ jobs:
           PR_NUMBER: ${{ github.event.pull_request.number }}
           GH_TOKEN: ${{ steps.app-token.outputs.token }}
         run: |
-          git config user.email "github-actions[bot]@users.noreply.github.com"
-          git config user.name "github-actions[bot]"
+          git config --global user.email "github-actions[bot]@users.noreply.github.com"
+          git config --global user.name "github-actions[bot]"
 
           git clone "https://x-access-token:${TOKEN}@github.com/${TARGET}.git" target-repo
 
@@ -79,7 +79,8 @@ jobs:
             --exclude='README.md' \
             --exclude='.gitignore' \
             --exclude='ci.tfvars' \
-            ./ target-repo/
+            --exclude='target-repo' \
+            ./ target-repo/ || [ $? -eq 24 ]
 
           cd target-repo
           git checkout -B "${PR_BRANCH}"
