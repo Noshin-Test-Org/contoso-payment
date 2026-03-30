@@ -24,10 +24,12 @@ on:
     branches: [main]
     paths-ignore:
       - '.github/workflows/**'
+  workflow_dispatch:
 
 jobs:
   sync:
     name: Sync to ${{ matrix.target }}
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
