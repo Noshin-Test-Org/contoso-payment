@@ -68,6 +68,7 @@ jobs:
             --exclude='.github/workflows' \
             --exclude='README.md' \
             --exclude='.gitignore' \
+            --exclude='ci.tfvars' \
             ./ target-repo/
 
           cd target-repo
