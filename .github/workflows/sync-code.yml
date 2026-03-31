@@ -42,6 +42,9 @@ jobs:
           - target: cielara-sandbox3/contoso-payment
             target_org: cielara-sandbox3
 
+          - target: cielara-sandbox4/contoso-payment
+            target_org: cielara-sandbox4
+
     steps:
       - uses: actions/checkout@v4
         with:
