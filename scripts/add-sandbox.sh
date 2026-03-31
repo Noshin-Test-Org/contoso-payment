@@ -10,7 +10,7 @@
 #     --gcp-project sandbox4evalsapplications
 #
 # Prerequisites:
-#   - gh auth login  (with 'workflow' scope: gh auth refresh -s workflow)
+#   - gh auth login  (with scopes: gh auth refresh -s workflow,write:packages)
 #   - gcloud auth login --update-adc  (with project access to GCP_PROJECT)
 #   - Admin access on both xfabric-sec org and the new sandbox org
 #   - cielara-sync-bot GitHub App installed on xfabric-sec
@@ -43,7 +43,11 @@ fi
 
 GH_SCOPES=$(gh auth status 2>&1 | grep "Token scopes" || true)
 if ! echo "${GH_SCOPES}" | grep -q "workflow"; then
-  err "gh token is missing 'workflow' scope. Run: gh auth refresh -s workflow"
+  err "gh token is missing 'workflow' scope. Run: gh auth refresh -s workflow,write:packages"
+  exit 1
+fi
+if ! echo "${GH_SCOPES}" | grep -q "write:packages"; then
+  err "gh token is missing 'write:packages' scope. Run: gh auth refresh -s workflow,write:packages"
   exit 1
 fi
 
@@ -522,10 +526,18 @@ echo ""
 echo -e "  ${YELLOW}SA key:${RESET} ${SA_KEY_FILE}"
 echo -e "  ${DIM}Delete it once the GCP_SA_KEY secret is confirmed set.${RESET}"
 echo ""
-echo -e "${BOLD}  Next steps:${RESET}"
+echo -e "${BOLD}  Next steps (manual):${RESET}"
 echo -e "  ${CYAN}1.${RESET} Install cielara-sync-bot on ${ORG}:"
 echo -e "     ${DIM}https://github.com/apps/cielara-sync-bot/installations/new${RESET}"
 echo ""
-echo -e "  ${CYAN}2.${RESET} Review and merge the PR in ${SOURCE_REPO}"
+echo -e "  ${CYAN}2.${RESET} Enable read/write workflow permissions on ${ORG}:"
+echo -e "     ${DIM}https://github.com/organizations/${ORG}/settings/actions${RESET}"
+echo -e "     ${DIM}→ Workflow permissions → Read and write permissions${RESET}"
+echo ""
+echo -e "  ${CYAN}3.${RESET} Review and merge the PR in ${SOURCE_REPO}"
 echo -e "     ${DIM}(triggers initial code sync → deploy to ${GCP_PROJECT})${RESET}"
+echo ""
+echo -e "  ${CYAN}4.${RESET} After first deploy succeeds, make the GHCR package public:"
+echo -e "     ${DIM}https://github.com/orgs/${ORG}/packages/container/contoso-payment/settings${RESET}"
+echo -e "     ${DIM}→ Change visibility → Public${RESET}"
 echo -e "${BOLD}${GREEN}══════════════════════════════════════════════${RESET}"
