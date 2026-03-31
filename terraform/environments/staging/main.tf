@@ -325,9 +325,9 @@ module "kms" {
   key_name     = "spanner-encryption-key"
   location     = var.region
 
-  # Grant access to service account
+  # Use computed SA email (known at plan time) instead of module output to avoid for_each issue
   service_accounts = [
-    module.iam[0].service_account_email
+    "${local.service_account_name}@${var.project_id}.iam.gserviceaccount.com"
   ]
 
   labels = local.common_labels

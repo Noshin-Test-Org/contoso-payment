@@ -304,7 +304,7 @@ jobs:
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
+          password: ${{ secrets.GHCR_TOKEN }}
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
@@ -449,10 +449,12 @@ rm -rf "${TMPDIR}"
 # --- Step 6: Set GitHub secrets -----------------------------------------------
 
 step "[5/8] Setting GitHub secrets in ${TARGET}..."
-gh secret set GCP_PROJECT_ID --body "${GCP_PROJECT}"   --repo "${TARGET}"
-gh secret set GCP_SA_KEY     --body "$(cat "${SA_KEY_FILE}")" --repo "${TARGET}"
-gh secret set DB_PASSWORD    --body "${DB_PASSWORD}"    --repo "${TARGET}"
-ok "Secrets set: GCP_PROJECT_ID, GCP_SA_KEY, DB_PASSWORD"
+GHCR_TOKEN=$(gh auth token)
+gh secret set GCP_PROJECT_ID --body "${GCP_PROJECT}"     --repo "${TARGET}"
+gh secret set GCP_SA_KEY     --repo "${TARGET}" < "${SA_KEY_FILE}"
+gh secret set DB_PASSWORD    --body "${DB_PASSWORD}"     --repo "${TARGET}"
+gh secret set GHCR_TOKEN     --body "${GHCR_TOKEN}"      --repo "${TARGET}"
+ok "Secrets set: GCP_PROJECT_ID, GCP_SA_KEY, DB_PASSWORD, GHCR_TOKEN"
 
 # --- Step 7: Add to sync workflows in source repo ----------------------------
 
