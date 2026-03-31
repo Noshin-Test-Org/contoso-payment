@@ -17,8 +17,23 @@ resource "random_id" "db_suffix" {
   byte_length = 2
 }
 
-# Note: Using existing private services access (default-ip-range)
-# The VPC already has private services connection configured
+# Reserve an IP range for private services access
+resource "google_compute_global_address" "private_ip_range" {
+  count         = var.private_network_id != null ? 1 : 0
+  name          = "private-ip-range"
+  purpose       = "VPC_PEERING"
+  address_type  = "INTERNAL"
+  prefix_length = 16
+  network       = var.private_network_id
+}
+
+# Create the private services connection
+resource "google_service_networking_connection" "private_vpc_connection" {
+  count                   = var.private_network_id != null ? 1 : 0
+  network                 = var.private_network_id
+  service                 = "servicenetworking.googleapis.com"
+  reserved_peering_ranges = [google_compute_global_address.private_ip_range[0].name]
+}
 
 # Cloud SQL Instance
 resource "google_sql_database_instance" "instance" {
@@ -62,6 +77,7 @@ resource "google_sql_database_instance" "instance" {
     prevent_destroy = false # Set to true for production
   }
 
+  depends_on = [google_service_networking_connection.private_vpc_connection]
 }
 
 # Database
