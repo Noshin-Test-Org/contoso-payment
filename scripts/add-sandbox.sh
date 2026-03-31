@@ -43,11 +43,7 @@ fi
 
 GH_SCOPES=$(gh auth status 2>&1 | grep "Token scopes" || true)
 if ! echo "${GH_SCOPES}" | grep -q "workflow"; then
-  err "gh token is missing 'workflow' scope. Run: gh auth refresh -s workflow,write:packages"
-  exit 1
-fi
-if ! echo "${GH_SCOPES}" | grep -q "write:packages"; then
-  err "gh token is missing 'write:packages' scope. Run: gh auth refresh -s workflow,write:packages"
+  err "gh token is missing 'workflow' scope. Run: gh auth refresh -s workflow"
   exit 1
 fi
 
@@ -309,7 +305,7 @@ jobs:
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
-          password: ${{ secrets.GHCR_TOKEN }}
+          password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
@@ -454,18 +450,18 @@ rm -rf "${TMPDIR}"
 # --- Step 6: Set GitHub secrets -----------------------------------------------
 
 step "[5/8] Setting GitHub secrets in ${TARGET}..."
-GHCR_TOKEN=$(gh auth token)
 gh secret set GCP_PROJECT_ID --body "${GCP_PROJECT}"     --repo "${TARGET}"
 gh secret set GCP_SA_KEY     --repo "${TARGET}" < "${SA_KEY_FILE}"
 gh secret set DB_PASSWORD    --body "${DB_PASSWORD}"     --repo "${TARGET}"
-gh secret set GHCR_TOKEN     --body "${GHCR_TOKEN}"      --repo "${TARGET}"
-ok "Secrets set: GCP_PROJECT_ID, GCP_SA_KEY, DB_PASSWORD, GHCR_TOKEN"
+ok "Secrets set: GCP_PROJECT_ID, GCP_SA_KEY, DB_PASSWORD"
 
 # --- Step 7: Add to sync workflows in source repo ----------------------------
 
 step "[6/8] Adding ${TARGET} to sync workflows in ${SOURCE_REPO}..."
 
 BRANCH="feat/add-sandbox-${ORG}"
+git -C "${SOURCE_DIR}" config user.email "github-actions[bot]@users.noreply.github.com"
+git -C "${SOURCE_DIR}" config user.name "github-actions[bot]"
 git -C "${SOURCE_DIR}" checkout main
 git -C "${SOURCE_DIR}" pull
 git -C "${SOURCE_DIR}" checkout -B "${BRANCH}"

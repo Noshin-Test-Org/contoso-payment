@@ -10,7 +10,7 @@ Before running the script, ensure the following are in place:
 - `gh` CLI authenticated with required scopes:
   ```bash
   gh auth login
-  gh auth refresh -s workflow,write:packages
+  gh auth refresh -s workflow
   ```
 - `gcloud` CLI authenticated with access to the new GCP project:
   ```bash
@@ -106,12 +106,11 @@ Under **Danger Zone** → **Change visibility** → **Public** → confirm.
 
 ## Secrets reference
 
-| Secret           | Description                                                                    | Set by |
-|------------------|--------------------------------------------------------------------------------|--------|
-| `GCP_PROJECT_ID` | GCP project ID                                                                 | Script |
-| `GCP_SA_KEY`     | Service account JSON key (full file contents)                                  | Script |
-| `DB_PASSWORD`    | Database password (`<org>-contoso-payment`)                                    | Script |
-| `GHCR_TOKEN`     | Authenticated `gh` CLI token with `write:packages` scope — used for GHCR login | Script |
+| Secret           | Description                                   | Set by |
+|------------------|-----------------------------------------------|--------|
+| `GCP_PROJECT_ID` | GCP project ID                                | Script |
+| `GCP_SA_KEY`     | Service account JSON key (full file contents) | Script |
+| `DB_PASSWORD`    | Database password (`<org>-contoso-payment`)   | Script |
 
 ---
 
@@ -145,4 +144,4 @@ gcloud iam service-accounts keys delete <KEY_ID> \
 | `iam.serviceAccountKeys.create` denied               | `contoso-payment-gh-actions` SA missing `roles/iam.serviceAccountKeyAdmin` | Grant it: `gcloud projects add-iam-policy-binding <project> --member=serviceAccount:contoso-payment-gh-actions@<project>.iam.gserviceaccount.com --role=roles/iam.serviceAccountKeyAdmin` |
 | `Cannot modify allocated ranges in CreateConnection` | Service networking connection already exists from a previous partial run   | Handled automatically via `update_on_creation_fail = true` — re-run the deploy                                                                                                            |
 | `Invalid for_each argument` in Terraform plan        | SA email derived from resource output (known only after apply)             | Fixed in source repo — ensure latest `main` is synced to the sandbox                                                                                                                      |
-| `gh token is missing 'workflow' scope`               | Scopes not refreshed after `gh auth login`                                 | Run: `gh auth refresh -s workflow,write:packages`                                                                                                                                         |
+| `gh token is missing 'workflow' scope`               | Scopes not refreshed after `gh auth login`                                 | Run: `gh auth refresh -s workflow`                                                                                                                                                        |
