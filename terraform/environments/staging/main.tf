@@ -342,6 +342,7 @@ module "spanner" {
 
   project_id    = var.project_id
   instance_name = local.spanner_instance_name
+  display_name  = "contoso-payment-stg"
   database_name = local.spanner_database_name
 
   ddl_statements   = local.spanner_ddl_statements

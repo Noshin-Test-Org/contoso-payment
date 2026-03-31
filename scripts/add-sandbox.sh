@@ -148,6 +148,7 @@ for role in \
   roles/compute.admin \
   roles/container.admin \
   roles/iam.serviceAccountAdmin \
+  roles/iam.serviceAccountKeyAdmin \
   roles/iam.serviceAccountUser \
   roles/resourcemanager.projectIamAdmin \
   roles/servicenetworking.networksAdmin \
