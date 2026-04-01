@@ -25,7 +25,7 @@ locals {
 
   # Spanner Configuration
   spanner_instance_name = "${local.name_prefix}-spanner"
-  spanner_database_name = "${local.name_prefix}-spanner-db"
+  spanner_database_name = "${var.app_name}-db"
 
   spanner_ddl_statements = [
     "CREATE TABLE payments (id STRING(36) NOT NULL, amount INT64, currency STRING(3), status STRING(20), created_at TIMESTAMP NOT NULL OPTIONS (allow_commit_timestamp=true)) PRIMARY KEY (id)",

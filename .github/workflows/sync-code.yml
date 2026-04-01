@@ -74,6 +74,7 @@ jobs:
             --exclude='README.md' \
             --exclude='.gitignore' \
             --exclude='ci.tfvars' \
+            --exclude='backend.tf' \
             --exclude='target-repo' \
             ./ target-repo/ || [ $? -eq 24 ]
 
