@@ -74,19 +74,29 @@ jobs:
           git config --global user.email "github-actions[bot]@users.noreply.github.com"
           git config --global user.name "github-actions[bot]"
 
+          # Compute only the PR-specific diff (from merge-base with source main).
+          # This avoids noise from stale branches that diverged before files were added to main.
+          git fetch origin main
+          MERGE_BASE=$(git merge-base origin/main HEAD)
+          git diff "${MERGE_BASE}" HEAD \
+            -- \
+            ':!.github/workflows/**' \
+            ':!README.md' \
+            ':!.gitignore' \
+            ':!ci.tfvars' \
+            > /tmp/pr.patch
+
+          if [ ! -s /tmp/pr.patch ]; then
+            echo "No changes to sync (empty diff)"
+            exit 0
+          fi
+
           git clone "https://x-access-token:${TOKEN}@github.com/${TARGET}.git" target-repo
 
-          rsync -a --delete \
-            --exclude='.git' \
-            --exclude='.github/workflows' \
-            --exclude='README.md' \
-            --exclude='.gitignore' \
-            --exclude='ci.tfvars' \
-            --exclude='target-repo' \
-            ./ target-repo/ || [ $? -eq 24 ]
-
           cd target-repo
-          git checkout -B "${PR_BRANCH}"
+          git checkout -B "${PR_BRANCH}" origin/main
+
+          git apply /tmp/pr.patch --whitespace=nowarn
           git add -A
 
           if git diff --staged --quiet; then
