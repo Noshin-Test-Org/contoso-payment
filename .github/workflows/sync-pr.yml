@@ -38,6 +38,8 @@ jobs:
     name: Sync PR to ${{ matrix.target }}
     if: github.event_name == 'workflow_dispatch' || startsWith(github.event.pull_request.title, 'UC') || startsWith(github.event.pull_request.title, 'uc')
     runs-on: ubuntu-latest
+    permissions:
+      pull-requests: read
     strategy:
       fail-fast: false
       matrix:
