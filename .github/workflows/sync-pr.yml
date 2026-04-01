@@ -13,7 +13,7 @@
 #    - The same app credentials are shared with sync-code.yml
 #
 # 2. PR filter
-#    - Only PRs whose title contains "UC" are synced
+#    - Only PRs whose title starts with "UC" (case-insensitive) are synced
 #    - To change the filter, update the `if:` condition on the job (line ~36)
 #
 # 3. Adding a new target repo
@@ -22,7 +22,7 @@
 #
 # 4. Manual dispatch
 #    - Trigger via Actions → "Sync PRs to target repos" → Run workflow
-#    - Lists all open PRs with "UC" in the title and syncs each one
+#    - Lists all open PRs whose title starts with "UC" and syncs each one
 #
 # =============================================================================
 
@@ -36,7 +36,7 @@ on:
 jobs:
   sync-pr:
     name: Sync PR to ${{ matrix.target }}
-    if: github.event_name == 'workflow_dispatch' || contains(github.event.pull_request.title, 'UC')
+    if: github.event_name == 'workflow_dispatch' || startsWith(github.event.pull_request.title, 'UC') || startsWith(github.event.pull_request.title, 'uc')
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -70,6 +70,7 @@ jobs:
           TOKEN: ${{ steps.app-token.outputs.token }}
           TARGET: ${{ matrix.target }}
           GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          GITHUB_TOKEN: ${{ github.token }}
           EVENT_NAME: ${{ github.event_name }}
           PR_TITLE: ${{ github.event.pull_request.title }}
           PR_BODY: ${{ github.event.pull_request.body }}
@@ -169,7 +170,7 @@ jobs:
               --state open \
               --limit 100 \
               --json number,title,headRefName,body \
-              --jq '[.[] | select(.title | contains("UC"))]')
+              --jq '[.[] | select(.title | ascii_downcase | startswith("uc"))]')
 
             COUNT=$(echo "${PRS_JSON}" | jq length)
             echo "Found ${COUNT} UC PR(s) to sync to ${TARGET}"
