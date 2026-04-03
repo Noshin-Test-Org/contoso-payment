@@ -6,8 +6,8 @@ import (
 	"math/rand"
 	"time"
 
-	"github.com/xfabric-sec/terraform-rca-e2e/app/common"
-	"github.com/xfabric-sec/terraform-rca-e2e/app/config"
+	"contoso-payment/common"
+	"contoso-payment/config"
 )
 
 // PaymentProcessor handles communication with the payment processor

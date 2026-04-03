@@ -2,6 +2,7 @@ package logging
 
 import (
 	"context"
+	"contoso-payment/common"
 	"crypto/tls"
 	"encoding/json"
 	"fmt"
@@ -214,7 +215,7 @@ func (l *Logger) sendToElasticsearch(entry LogEntry) {
 	// Use the configured index
 	index := l.esConfig.Index
 	if index == "" {
-		index = "rca-e2e-logs"
+		index = common.AppName + "-logs"
 	}
 
 	// Send to Elasticsearch
@@ -244,7 +245,7 @@ func getServiceNameOrDefault() string {
 	if serviceName := os.Getenv("SERVICE_NAME"); serviceName != "" {
 		return serviceName
 	}
-	return "rca-e2e-app" // Fallback for safety
+	return common.AppName + "-app" // Fallback for safety
 }
 
 // Default logger instance - initialized with service name from config

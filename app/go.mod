@@ -1,4 +1,4 @@
-module github.com/xfabric-sec/terraform-rca-e2e/app
+module contoso-payment
 
 go 1.23.0
 

@@ -12,12 +12,12 @@ import (
 	_ "github.com/lib/pq"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
 
-	"github.com/xfabric-sec/terraform-rca-e2e/app/config"
-	"github.com/xfabric-sec/terraform-rca-e2e/app/handler"
-	"github.com/xfabric-sec/terraform-rca-e2e/app/logging"
-	"github.com/xfabric-sec/terraform-rca-e2e/app/metrics"
-	"github.com/xfabric-sec/terraform-rca-e2e/app/repository"
-	"github.com/xfabric-sec/terraform-rca-e2e/app/service"
+	"contoso-payment/config"
+	"contoso-payment/handler"
+	"contoso-payment/logging"
+	"contoso-payment/metrics"
+	"contoso-payment/repository"
+	"contoso-payment/service"
 )
 
 func main() {
@@ -353,7 +353,7 @@ func main() {
 		logging.InfoWithAddr("health", "Health check request", r.RemoteAddr, nil)
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusOK)
-		_, _ = w.Write([]byte(`{"status":"ok","service":"rca-e2e-payment-service"}`))
+		_, _ = w.Write([]byte(`{"status":"ok","service":"payment-service"}`))
 	})
 
 	// Metrics endpoint

@@ -7,8 +7,8 @@ import (
 
 	kms "cloud.google.com/go/kms/apiv1"
 	"cloud.google.com/go/kms/apiv1/kmspb"
-	"github.com/xfabric-sec/terraform-rca-e2e/app/config"
-	"github.com/xfabric-sec/terraform-rca-e2e/app/logging"
+	"contoso-payment/config"
+	"contoso-payment/logging"
 )
 
 // KMSService handles encryption and decryption using Cloud KMS

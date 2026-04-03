@@ -6,8 +6,8 @@ import (
 	"time"
 
 	"cloud.google.com/go/spanner"
-	"github.com/xfabric-sec/terraform-rca-e2e/app/config"
-	"github.com/xfabric-sec/terraform-rca-e2e/app/logging"
+	"contoso-payment/config"
+	"contoso-payment/logging"
 	"google.golang.org/api/iterator"
 )
 

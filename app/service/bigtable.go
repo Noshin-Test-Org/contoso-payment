@@ -6,8 +6,8 @@ import (
 	"time"
 
 	"cloud.google.com/go/bigtable"
-	"github.com/xfabric-sec/terraform-rca-e2e/app/config"
-	"github.com/xfabric-sec/terraform-rca-e2e/app/logging"
+	"contoso-payment/config"
+	"contoso-payment/logging"
 )
 
 // BigtableService handles Bigtable operations

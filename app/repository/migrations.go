@@ -4,7 +4,7 @@ import (
 	"database/sql"
 	"fmt"
 
-	"github.com/xfabric-sec/terraform-rca-e2e/app/logging"
+	"contoso-payment/logging"
 )
 
 // Migration represents a database migration

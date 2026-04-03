@@ -7,10 +7,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/xfabric-sec/terraform-rca-e2e/app/common"
-	"github.com/xfabric-sec/terraform-rca-e2e/app/logging"
-	"github.com/xfabric-sec/terraform-rca-e2e/app/metrics"
-	"github.com/xfabric-sec/terraform-rca-e2e/app/repository"
+	"contoso-payment/common"
+	"contoso-payment/logging"
+	"contoso-payment/metrics"
+	"contoso-payment/repository"
 )
 
 // PaymentService handles payment business logic

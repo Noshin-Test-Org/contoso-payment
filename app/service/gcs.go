@@ -9,9 +9,9 @@ import (
 	"cloud.google.com/go/storage"
 	"google.golang.org/api/option"
 
-	"github.com/xfabric-sec/terraform-rca-e2e/app/common"
-	"github.com/xfabric-sec/terraform-rca-e2e/app/config"
-	"github.com/xfabric-sec/terraform-rca-e2e/app/logging"
+	"contoso-payment/common"
+	"contoso-payment/config"
+	"contoso-payment/logging"
 )
 
 // GCSService handles Google Cloud Storage operations

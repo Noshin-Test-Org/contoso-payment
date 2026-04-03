@@ -12,9 +12,9 @@ import (
 	"github.com/Azure/azure-sdk-for-go/sdk/storage/azblob"
 	"github.com/Azure/azure-sdk-for-go/sdk/storage/azblob/blob"
 
-	"github.com/xfabric-sec/terraform-rca-e2e/app/common"
-	"github.com/xfabric-sec/terraform-rca-e2e/app/config"
-	"github.com/xfabric-sec/terraform-rca-e2e/app/logging"
+	"contoso-payment/common"
+	"contoso-payment/config"
+	"contoso-payment/logging"
 )
 
 // AzureBlobService handles Azure Blob Storage operations

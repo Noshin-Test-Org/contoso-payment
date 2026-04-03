@@ -4,6 +4,8 @@ import (
 	"os"
 	"strconv"
 	"time"
+
+	"contoso-payment/common"
 )
 
 type Config struct {
@@ -140,7 +142,7 @@ func Load() *Config {
 			Port:     getEnvDefault("ELASTICSEARCH_PORT", "443"),
 			User:     getEnvDefault("ELASTICSEARCH_USER", ""),
 			Password: getEnvDefault("ELASTICSEARCH_PASSWORD", ""),
-			Index:    getEnvDefault("ELASTICSEARCH_INDEX", "rca-e2e-logs"),
+			Index:    getEnvDefault("ELASTICSEARCH_INDEX", common.AppName+"-logs"),
 			Enabled:  getEnvDefault("ELASTICSEARCH_ENABLED", "true") == "true",
 		},
 		PubSub: PubSubConfig{

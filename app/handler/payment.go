@@ -10,10 +10,10 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
-	"github.com/xfabric-sec/terraform-rca-e2e/app/common"
-	"github.com/xfabric-sec/terraform-rca-e2e/app/logging"
-	"github.com/xfabric-sec/terraform-rca-e2e/app/metrics"
-	"github.com/xfabric-sec/terraform-rca-e2e/app/service"
+	"contoso-payment/common"
+	"contoso-payment/logging"
+	"contoso-payment/metrics"
+	"contoso-payment/service"
 )
 
 // PaymentHandler handles payment-related HTTP requests

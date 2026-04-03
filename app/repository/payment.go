@@ -7,7 +7,7 @@ import (
 	"time"
 
 	"github.com/lib/pq"
-	"github.com/xfabric-sec/terraform-rca-e2e/app/common"
+	"contoso-payment/common"
 )
 
 // PaymentRepository handles payment database operations

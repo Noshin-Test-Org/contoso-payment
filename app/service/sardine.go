@@ -9,8 +9,8 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/xfabric-sec/terraform-rca-e2e/app/config"
-	"github.com/xfabric-sec/terraform-rca-e2e/app/logging"
+	"contoso-payment/config"
+	"contoso-payment/logging"
 )
 
 // SardineService handles fraud detection via Sardine's risk API
