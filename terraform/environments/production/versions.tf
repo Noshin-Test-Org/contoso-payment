@@ -9,7 +9,7 @@ terraform {
   }
 
   backend "gcs" {
-    bucket = "terraform-state-rca-e2e-1759949203"
+    bucket = "terraform-state-contoso-payment-1759949203"
     prefix = "environments/production/terraform.tfstate"
   }
 }
