@@ -5,13 +5,13 @@ COPY go.mod ./
 COPY go.sum ./
 RUN go mod download
 COPY . ./
-RUN CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags "-s -w" -o /out/rca-e2e-app main.go
+RUN CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags "-s -w" -o /out/contoso-payment-app main.go
 
 FROM scratch
 ENV PORT=8080
 WORKDIR /
-COPY --from=builder /out/rca-e2e-app /rca-e2e-app
+COPY --from=builder /out/contoso-payment-app /contoso-payment-app
 COPY --from=builder /etc/ssl/certs/ /etc/ssl/certs/
 USER 65532:65532
 EXPOSE 8080
-ENTRYPOINT ["/rca-e2e-app"]
+ENTRYPOINT ["/contoso-payment-app"]

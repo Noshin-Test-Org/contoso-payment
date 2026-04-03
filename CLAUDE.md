@@ -16,10 +16,10 @@ This repository has the following CLI tools available in GitHub Actions workflow
 
 ### kubectl (Kubernetes CLI)
 - **Purpose**: Manage Kubernetes resources
-- **Connected to**: `rca-e2e-staging-cluster` in `us-central1-a`
+- **Connected to**: `contoso-payment-staging-cluster` in `us-central1-a`
 - **Examples**:
   - `kubectl get pods -A` - List all pods
-  - `kubectl get deployments -n rca-e2e` - List deployments
+  - `kubectl get deployments -n contoso-payment` - List deployments
   - `kubectl get resourcequota -A` - View resource quotas
   - `kubectl describe pod POD_NAME -n NAMESPACE` - Pod details
 - **Help**: `kubectl --help`

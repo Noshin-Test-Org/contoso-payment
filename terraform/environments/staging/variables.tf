@@ -22,7 +22,7 @@ variable "environment" {
 variable "app_name" {
   type        = string
   description = "Application name"
-  default     = "rca-e2e"
+  default     = "contoso-payment"
   validation {
     condition     = can(regex("^[a-z][a-z0-9-]*[a-z0-9]$", var.app_name))
     error_message = "App name must start with lowercase letter and contain only lowercase letters, numbers, and hyphens."
@@ -96,6 +96,12 @@ variable "enable_monitoring" {
   type        = bool
   description = "Enable monitoring stack (Prometheus, Grafana, AlertManager)"
   default     = true
+}
+
+variable "enable_opensearch" {
+  type        = bool
+  description = "Enable OpenSearch"
+  default     = false
 }
 
 variable "enable_bigtable" {
@@ -193,12 +199,6 @@ variable "elasticsearch_password" {
   sensitive   = true
 }
 
-variable "elasticsearch_index" {
-  type        = string
-  description = "Elasticsearch index name for logs"
-  default     = "rca-e2e-logs"
-}
-
 variable "enable_logging" {
   type        = bool
   description = "Enable logging to Elasticsearch"
@@ -253,14 +253,3 @@ variable "spanner_ddl_statements" {
   default     = []
 }
 
-variable "spanner_instance_name" {
-  type        = string
-  description = "Name of the Spanner instance"
-  default     = "rca-e2e-spanner-instance"
-}
-
-variable "spanner_database_name" {
-  type        = string
-  description = "Name of the Spanner database"
-  default     = "rca-e2e-spanner-database"
-}

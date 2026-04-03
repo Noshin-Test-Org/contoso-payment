@@ -191,7 +191,7 @@ module "application" {
     port     = var.elasticsearch_port
     user     = var.elasticsearch_user
     password = var.elasticsearch_password
-    index    = var.elasticsearch_index
+    index    = local.elasticsearch_index
     enabled  = var.enable_logging
   }
 
@@ -271,7 +271,7 @@ module "worker_application" {
     port     = var.elasticsearch_port
     user     = var.elasticsearch_user
     password = var.elasticsearch_password
-    index    = var.elasticsearch_index
+    index    = local.elasticsearch_index
     enabled  = var.enable_logging
   }
 

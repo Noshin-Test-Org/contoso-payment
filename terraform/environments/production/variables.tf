@@ -19,7 +19,7 @@ variable "environment" {
 variable "app_name" {
   type        = string
   description = "Application or project name"
-  default     = "rca-e2e"
+  default     = "contoso-payment"
 }
 
 variable "vpc_cidr" {

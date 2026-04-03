@@ -3,7 +3,7 @@
 # Core Configuration
 project_id  = "ordinal-gear-425404-f7"
 environment = "staging"
-app_name    = "rca-e2e"
+app_name    = "contoso-payment"
 region      = "us-central1"
 zone        = "us-central1-a"
 
@@ -12,7 +12,7 @@ team        = "autoRCA"
 cost_center = "engineering"
 
 # Application Configuration
-app_image = "us-central1-docker.pkg.dev/ordinal-gear-425404-f7/rca-e2e/rca-e2e-app:latest"
+app_image = "us-central1-docker.pkg.dev/ordinal-gear-425404-f7/contoso-payment/contoso-payment-app:latest"
 
 # Feature Flags
 enable_k8s        = true

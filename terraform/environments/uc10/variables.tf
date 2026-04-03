@@ -15,7 +15,7 @@ variable "zone" {
 
 variable "cluster_name" {
   type    = string
-  default = "rca-e2e-staging-cluster"
+  default = ""
 }
 
 variable "app_image" {

@@ -75,7 +75,7 @@ variable "elasticsearch_env" {
     port     = 443
     user     = ""
     password = ""
-    index    = "rca-e2e-logs"
+    index    = ""
     enabled  = false
   }
 }

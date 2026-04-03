@@ -2,10 +2,11 @@
 $ErrorActionPreference = "Stop"
 
 # Get tag from first argument or default to "latest"
+$APP_NAME = "contoso-payment"
 $TAG = if ($args[0]) { $args[0] } else { "latest" }
 $PROJECT_ID = "ordinal-gear-425404-f7"
 $REGION = "us-central1"
-$FULL_IMAGE = "${REGION}-docker.pkg.dev/${PROJECT_ID}/rca-e2e/rca-e2e-app:${TAG}"
+$FULL_IMAGE = "${REGION}-docker.pkg.dev/${PROJECT_ID}/${APP_NAME}/${APP_NAME}-app:${TAG}"
 
 Write-Host "Building image: $FULL_IMAGE" -ForegroundColor Cyan
 

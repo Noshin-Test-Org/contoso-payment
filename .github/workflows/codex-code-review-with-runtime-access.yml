@@ -64,7 +64,7 @@ jobs:
       # Setup GKE credentials (if GCP auth succeeded)
       - name: Get GKE credentials
         run: |
-          gcloud container clusters get-credentials rca-e2e-staging-cluster --zone us-central1-a --project ordinal-gear-425404-f7 || true
+          gcloud container clusters get-credentials contoso-payment-staging-cluster --zone us-central1-a --project ordinal-gear-425404-f7 || true
         continue-on-error: true
 
       # Run Codex Code Review with runtime access

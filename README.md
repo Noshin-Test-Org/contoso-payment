@@ -23,29 +23,29 @@ terraform apply
 
 This restarts pods and pulls the latest image:
 ```bash
-kubectl rollout restart deployment/rca-e2e-staging-app -n rca-e2e
+kubectl rollout restart deployment/contoso-payment-staging-app -n contoso-payment
 ```
 
 Check the rollout status:
 ```bash
-kubectl rollout status deployment/rca-e2e-staging-app -n rca-e2e
+kubectl rollout status deployment/contoso-payment-staging-app -n contoso-payment
 ```
 
 Get current deployment info
 ```bash
-kubectl get deployment rca-e2e-staging-app -n rca-e2e
+kubectl get deployment contoso-payment-staging-app -n contoso-payment
 ```
 
 ### Access Application
 ```bash
 # Get cluster credentials
-gcloud container clusters get-credentials rca-e2e-staging-cluster --zone=us-central1-a
+gcloud container clusters get-credentials contoso-payment-staging-cluster --zone=us-central1-a
 
 # Check status
-kubectl get pods -n rca-e2e
+kubectl get pods -n contoso-payment
 
 # Port forward to application
-kubectl port-forward -n rca-e2e svc/rca-e2e-staging-app 8080:80
+kubectl port-forward -n contoso-payment svc/contoso-payment-staging-app 8080:80
 ```
 
 ### Access Monitoring UIs
@@ -112,7 +112,7 @@ PaymentFailures = prometheus.NewCounter(prometheus.CounterOpts{
 Record the metric when failures occur in your service code:
 
 ```go
-import "github.com/xfabric-sec/terraform-rca-e2e/app/metrics"
+import "github.com/xfabric-sec/terraform-contoso-payment/app/metrics"
 
 // In your service method where Azure Blob Storage operations fail
 if err != nil {
@@ -286,14 +286,14 @@ routes = [
 
 3. **Force deployment to pull the new image:**
    ```bash
-   kubectl rollout restart deployment/rca-e2e-staging-app -n rca-e2e
+   kubectl rollout restart deployment/contoso-payment-staging-app -n contoso-payment
    ```
 
 ### Step 6: Verify the Metric and Alert
 
 1. **Check if the metric is being exposed:**
    ```bash
-   kubectl port-forward -n rca-e2e svc/rca-e2e-staging-app 8080:80
+   kubectl port-forward -n contoso-payment svc/contoso-payment-staging-app 8080:80
    curl http://localhost:8080/metrics | grep azure_blob_storage_failures_total
    ```
 

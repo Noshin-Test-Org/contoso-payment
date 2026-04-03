@@ -1,15 +1,18 @@
 #!/bin/bash
+
+APP_NAME="contoso-payment"
+
 APP_URL="http://localhost:8200"
 PROMETHEUS_URL="http://localhost:9100"
 ALERTMANAGER_URL="http://localhost:9200"
 
-CLUSTER_NAME="rca-e2e-staging-cluster"
+CLUSTER_NAME="${APP_NAME}-staging-cluster"
 CLUSTER_ZONE="us-central1-a"
 
-APP_NAMESPACE="rca-e2e"
+APP_NAMESPACE="${APP_NAME}"
 MONITORING_NAMESPACE="monitoring"
 
-APP_SERVICE="rca-e2e-staging-app"
+APP_SERVICE="${APP_NAME}-staging-app"
 PROMETHEUS_SERVICE="prometheus-stack-kube-prom-prometheus"
 ALERTMANAGER_SERVICE="prometheus-stack-kube-prom-alertmanager"
 
@@ -20,7 +23,7 @@ APP_PORT="${APP_LOCAL_PORT}:80"
 PROMETHEUS_PORT="${PROMETHEUS_LOCAL_PORT}:9090"
 ALERTMANAGER_PORT="${ALERTMANAGER_LOCAL_PORT}:9093"
 
-DB_INSTANCE="rca-e2e-staging-db-d140"
+DB_INSTANCE="${APP_NAME}-staging-db-d140"
 RESTORE_PROMPTED=false
 
 for arg in "$@"; do
