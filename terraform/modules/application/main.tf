@@ -14,7 +14,7 @@ terraform {
 resource "kubernetes_config_map" "app_env" {
   count = var.enable_k8s ? 1 : 0
   metadata {
-    name      = "app-config"
+    name      = "${var.app_name}-config"
     namespace = var.namespace
     labels    = var.labels
   }
@@ -54,7 +54,7 @@ resource "kubernetes_config_map" "app_env" {
 resource "kubernetes_secret" "app_secrets" {
   count = var.enable_k8s ? 1 : 0
   metadata {
-    name      = "app-secrets"
+    name      = "${var.app_name}-secrets"
     namespace = var.namespace
     labels    = var.labels
   }
