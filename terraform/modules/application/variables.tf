@@ -60,6 +60,16 @@ variable "gcs_env" {
   description = "GCS environment variables"
 }
 
+variable "common_gcs_env" {
+  type = object({
+    bucket_name = string
+  })
+  description = "GCS environment variables sourced from contoso-common remote state"
+  default = {
+    bucket_name = ""
+  }
+}
+
 variable "elasticsearch_env" {
   type = object({
     host     = string

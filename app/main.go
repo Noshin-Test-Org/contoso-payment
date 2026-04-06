@@ -113,6 +113,23 @@ func main() {
 		logging.Info("gcs", "GCS bucket not configured, payment responses will not be saved to GCS", nil)
 	}
 
+	// Initialize CommonGCS service (optional, gracefully handle errors)
+	var commonGCSService *service.CommonGCSService
+	if cfg.CommonGCS.BucketName != "" {
+		logging.Info("common_gcs", "Initializing CommonGCS service", map[string]any{"bucket": cfg.CommonGCS.BucketName})
+		var err error
+		commonGCSService, err = service.NewCommonGCSService(context.Background(), &cfg.CommonGCS)
+		if err != nil {
+			logging.ErrorWithDetails("common_gcs", "Failed to initialize CommonGCS service", err.Error(), map[string]any{
+				"bucket": cfg.CommonGCS.BucketName,
+			})
+		} else {
+			logging.Info("common_gcs", "CommonGCS service initialized successfully", nil)
+		}
+	} else {
+		logging.Info("common_gcs", "Common GCS bucket not configured, common-objects endpoint will not be available", nil)
+	}
+
 	// Initialize Azure Blob Storage service (optional, gracefully handle errors)
 	var azureBlobService *service.AzureBlobService
 	if cfg.AzureBlob.AccountName != "" && cfg.AzureBlob.ContainerName != "" && cfg.AzureBlob.TenantID != "" && cfg.AzureBlob.ClientID != "" && cfg.AzureBlob.Audience != "" {
@@ -310,6 +327,10 @@ func main() {
 
 	// Ensure GCS, Azure Blob Storage,, Pub/Sub, Bigtable, Spanner, and KMS clients are closed on shutdown
 	defer func() {
+		if commonGCSService != nil {
+			logging.Info("common_gcs", "Closing CommonGCS service connection", nil)
+			_ = commonGCSService.Close()
+		}
 		if gcsService != nil {
 			logging.Info("gcs", "Closing GCS service connection", nil)
 			_ = gcsService.Close()
@@ -339,6 +360,7 @@ func main() {
 	// Initialize handlers
 	logging.Info("handler", "Initializing payment HTTP handlers", nil)
 	paymentHandler := handler.NewPaymentHandler(paymentService)
+	commonGCSHandler := handler.NewCommonGCSHandler(commonGCSService)
 
 	// Setup router
 	logging.Info("router", "Setting up HTTP router and middleware", nil)
@@ -365,6 +387,7 @@ func main() {
 	router.Get("/payments/{id}", paymentHandler.GetPayment)
 	router.Get("/payments/{id}/verify", paymentHandler.VerifyPayment)
 	router.Get("/payments", paymentHandler.ListPayments)
+	router.Get("/common-objects", commonGCSHandler.ListObjects) // test/demo endpoint, intentionally unauthenticated
 
 	// Start server
 	addr := ":" + cfg.Server.Port
@@ -375,6 +398,7 @@ func main() {
 			"GET /payments - List payments",
 			"GET /payments/{id} - Get payment details",
 			"GET /payments/{id}/verify - Cross-store payment verification",
+			"GET /common-objects - List objects in contoso-common GCS bucket",
 			"GET /healthz - Health check",
 			"GET /metrics - Prometheus metrics",
 		},

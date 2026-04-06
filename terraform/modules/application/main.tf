@@ -23,6 +23,7 @@ resource "kubernetes_config_map" "app_env" {
     GCS_BUCKET_NAME          = var.gcs_env.bucket_name
     GCS_BUCKET_LOCATION      = var.gcs_env.bucket_location
     GCS_PROJECT_ID           = var.gcs_env.project_id
+    COMMON_GCS_BUCKET_NAME   = var.common_gcs_env.bucket_name
     DB_HOST                  = var.db_env.host
     DB_PORT                  = var.db_env.port
     DB_USER                  = var.db_env.user

@@ -156,6 +156,11 @@ module "application" {
     project_id      = var.project_id
   }
 
+  # Common GCS environment - bucket name sourced from contoso-common remote state
+  common_gcs_env = {
+    bucket_name = data.terraform_remote_state.common.outputs.storage_bucket_name
+  }
+
   # Pub/Sub environment - using values from pubsub module
   pubsub_env = {
     topic_name        = var.enable_pubsub ? module.pubsub[0].topic_name : ""
@@ -235,10 +240,16 @@ module "worker_application" {
     pool_size       = 5
   }
 
+  # GCS environment - using actual bucket name from storage module
   gcs_env = {
     bucket_name     = var.enable_storage ? module.storage[0].bucket_name : ""
     bucket_location = var.region
     project_id      = var.project_id
+  }
+
+  # Common GCS environment - bucket name sourced from contoso-common remote state
+  common_gcs_env = {
+    bucket_name = data.terraform_remote_state.common.outputs.storage_bucket_name
   }
 
   pubsub_env = {
