@@ -1,17 +1,18 @@
 # Local values and computed configurations
 
-locals {
-  # Naming convention
-  name_prefix = "${var.app_name}-${var.environment}"
+module "labels" {
+  source = "git::https://github.com/xfabric-sec/contoso-common.git//terraform/shared_modules/labels?ref=v1.0.0"
 
-  # Common labels for all resources
-  common_labels = {
-    project     = var.app_name
-    environment = var.environment
-    managed_by  = "terraform"
-    team        = var.team
-    cost_center = var.cost_center
-  }
+  app_name    = var.app_name
+  environment = var.environment
+  team        = var.team
+  cost_center = var.cost_center
+}
+
+locals {
+  # Naming convention and labels from shared module
+  name_prefix   = module.labels.name_prefix
+  common_labels = module.labels.common_labels
 
   # Resource names
   cluster_name           = "${local.name_prefix}-cluster"
