@@ -14,15 +14,14 @@
 #
 # 2. PR filter
 #    - Only PRs whose title starts with "UC" (case-insensitive) are synced
-#    - To change the filter, update the `if:` condition on the job (line ~36)
+#    - To change the filter, update the `if:` condition on the sync-pr job
 #
 # 3. Adding a new target repo
 #    - Install the GitHub App on the new target repo's org/repo
 #    - Add an entry to the matrix below with `target` and `target_org`
 #
 # 4. Manual dispatch
-#    - Trigger via Actions → "Sync PRs to target repos" → Run workflow
-#    - Lists all open PRs whose title starts with "UC" and syncs each one
+#    - Actions → "Sync PRs to target repos" → Run workflow
 #
 # =============================================================================
 
@@ -32,6 +31,19 @@ on:
   pull_request:
     types: [opened, synchronize, reopened, edited]
   workflow_dispatch:
+    inputs:
+      sandbox:
+        description: Target sandbox (manual runs only; PR events always sync to all sandboxes)
+        required: false
+        default: all
+        type: choice
+        options:
+          - all
+          - cielara-sandbox1
+          - cielara-sandbox2
+          - cielara-sandbox3
+          - cielara-sandbox4
+          - cielara-sandbox5
 
 jobs:
   sync-pr:
@@ -59,12 +71,14 @@ jobs:
 
     steps:
       - uses: actions/checkout@v4
+        if: github.event_name != 'workflow_dispatch' || github.event.inputs.sandbox == 'all' || matrix.target_org == github.event.inputs.sandbox
         with:
           fetch-depth: 0
           ref: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.ref }}
 
       - name: Generate GitHub App token
         id: app-token
+        if: github.event_name != 'workflow_dispatch' || github.event.inputs.sandbox == 'all' || matrix.target_org == github.event.inputs.sandbox
         uses: actions/create-github-app-token@v1
         with:
           app-id: ${{ secrets.APP_ID }}
@@ -72,6 +86,7 @@ jobs:
           owner: ${{ matrix.target_org }}
 
       - name: Sync branch(es) and open PR(s) in ${{ matrix.target }}
+        if: github.event_name != 'workflow_dispatch' || github.event.inputs.sandbox == 'all' || matrix.target_org == github.event.inputs.sandbox
         env:
           TOKEN: ${{ steps.app-token.outputs.token }}
           TARGET: ${{ matrix.target }}
