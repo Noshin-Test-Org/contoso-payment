@@ -221,6 +221,69 @@ resource "kubernetes_deployment" "app" {
   ]
 }
 
+# Payment service egress network policy
+# Restricts outbound traffic from payment pods to approved destinations only.
+# Default-deny egress — only DNS, GCP managed APIs (restricted.googleapis.com),
+# and Sardine fraud detection (Cloudflare-hosted) are permitted.
+resource "kubernetes_manifest" "payment_egress_policy" {
+  count = var.enable_k8s ? 1 : 0
+  manifest = {
+    apiVersion = "networking.k8s.io/v1"
+    kind       = "NetworkPolicy"
+    metadata = {
+      name      = "${var.app_name}-egress-policy"
+      namespace = var.namespace
+    }
+    spec = {
+      podSelector = {
+        matchLabels = {
+          app = var.app_name
+        }
+      }
+      policyTypes = ["Egress"]
+      egress = [
+        # Allow DNS resolution (kube-dns)
+        {
+          ports = [
+            { port = 53, protocol = "UDP" },
+            { port = 53, protocol = "TCP" }
+          ]
+        },
+        # Allow GCP managed APIs via restricted.googleapis.com
+        # Covers: Cloud Storage, Pub/Sub, Bigtable, Spanner, KMS, Logging
+        {
+          to = [
+            { ipBlock = { cidr = "199.36.153.4/30" } },
+            { ipBlock = { cidr = "199.36.153.8/30" } }
+          ]
+          ports = [{ port = 443, protocol = "TCP" }]
+        },
+        # Allow Cloud SQL Auth Proxy to reach the instance private IP
+        # The proxy sidecar uses --private-ip=true and connects outbound to the
+        # Cloud SQL instance on port 3307 over its VPC private address (10.x.x.x).
+        # Note: the app→proxy hop is loopback (127.0.0.1:5432) and is not subject
+        # to NetworkPolicy — only this outbound proxy→SQL leg needs an explicit rule.
+        {
+          to    = [{ ipBlock = { cidr = "10.0.0.0/8" } }]
+          ports = [{ port = 3307, protocol = "TCP" }]
+        },
+        # Allow Sardine fraud detection API (api.sardine.ai — Cloudflare-hosted)
+        {
+          to = [
+            { ipBlock = { cidr = "104.18.0.0/16" } },
+            { ipBlock = { cidr = "172.64.0.0/13" } }
+          ]
+          ports = [{ port = 443, protocol = "TCP" }]
+        }
+      ]
+    }
+  }
+
+  depends_on = [
+    kubernetes_deployment.app
+  ]
+}
+
 # Service
 resource "kubernetes_service" "app" {
   count = var.enable_k8s ? 1 : 0
@@ -245,3 +308,4 @@ resource "kubernetes_service" "app" {
     kubernetes_deployment.app
   ]
 }
+
