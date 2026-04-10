@@ -187,6 +187,7 @@ resource "kubernetes_deployment" "app" {
             "--private-ip=true",
             "--structured-logs",
             "--port=5432",
+            "--credentials-file=/var/secrets/google/key.json",
             var.db_env.connection_name,
           ]
           security_context {
@@ -196,6 +197,11 @@ resource "kubernetes_deployment" "app" {
           resources {
             limits   = { cpu = "100m", memory = "64Mi" }
             requests = { cpu = "25m", memory = "32Mi" }
+          }
+          volume_mount {
+            name       = "google-key"
+            mount_path = "/var/secrets/google"
+            read_only  = true
           }
         }
 
@@ -223,8 +229,17 @@ resource "kubernetes_deployment" "app" {
 
 # Payment service egress network policy
 # Restricts outbound traffic from payment pods to approved destinations only.
-# Default-deny egress — only DNS, GCP managed APIs (restricted.googleapis.com),
-# and Sardine fraud detection (Cloudflare-hosted) are permitted.
+# Default-deny egress — only DNS, outbound HTTPS, Cloud SQL, and the GKE
+# node-local metadata server are permitted.
+#
+# Note on GCP API CIDRs: the restricted.googleapis.com ranges (199.36.153.4/30,
+# 199.36.153.8/30) only work when the VPC DNS policy overrides googleapis.com
+# resolution. Without that DNS configuration, GCP APIs resolve to regular Google
+# public IPs. We allow all HTTPS outbound instead to avoid this dependency.
+#
+# Note on GKE metadata server: GKE's iptables DNAT rewrites 169.254.169.254:80
+# to 169.254.169.252:988 (the gke-metadata-server --addr) before Calico's filter
+# evaluates the packet. The rule must match the post-DNAT destination.
 resource "kubernetes_manifest" "payment_egress_policy" {
   count = var.enable_k8s ? 1 : 0
   manifest = {
@@ -249,31 +264,29 @@ resource "kubernetes_manifest" "payment_egress_policy" {
             { port = 53, protocol = "TCP" }
           ]
         },
-        # Allow GCP managed APIs via restricted.googleapis.com
-        # Covers: Cloud Storage, Pub/Sub, Bigtable, Spanner, KMS, Logging
+        # Allow all outbound HTTPS — covers GCP APIs (Cloud Storage, Pub/Sub,
+        # Bigtable, Spanner, KMS, Cloud SQL Admin, IAM, STS), Sardine fraud
+        # detection (api.sardine.ai), and any other TLS-only service.
         {
-          to = [
-            { ipBlock = { cidr = "199.36.153.4/30" } },
-            { ipBlock = { cidr = "199.36.153.8/30" } }
-          ]
+          to    = [{ ipBlock = { cidr = "0.0.0.0/0" } }]
           ports = [{ port = 443, protocol = "TCP" }]
         },
-        # Allow Cloud SQL Auth Proxy to reach the instance private IP
-        # The proxy sidecar uses --private-ip=true and connects outbound to the
-        # Cloud SQL instance on port 3307 over its VPC private address (10.x.x.x).
-        # Note: the app→proxy hop is loopback (127.0.0.1:5432) and is not subject
-        # to NetworkPolicy — only this outbound proxy→SQL leg needs an explicit rule.
+        # Allow Cloud SQL Auth Proxy to reach the instance private IP.
+        # The proxy sidecar uses --private-ip=true and connects to the Cloud SQL
+        # instance on port 3307 over its VPC private address (10.x.x.x).
+        # The app→proxy hop is loopback (127.0.0.1:5432) and is not subject to
+        # NetworkPolicy — only this outbound proxy→SQL leg needs an explicit rule.
         {
           to    = [{ ipBlock = { cidr = "10.0.0.0/8" } }]
           ports = [{ port = 3307, protocol = "TCP" }]
         },
-        # Allow Sardine fraud detection API (api.sardine.ai — Cloudflare-hosted)
+        # Allow GKE metadata server for Workload Identity token acquisition.
+        # GKE's iptables DNAT rewrites 169.254.169.254:80 to 169.254.169.252:988
+        # (gke-metadata-server --addr) before Calico evaluates egress. The rule
+        # must match the post-DNAT destination, not the original link-local address.
         {
-          to = [
-            { ipBlock = { cidr = "104.18.0.0/16" } },
-            { ipBlock = { cidr = "172.64.0.0/13" } }
-          ]
-          ports = [{ port = 443, protocol = "TCP" }]
+          to    = [{ ipBlock = { cidr = "169.254.169.252/32" } }]
+          ports = [{ port = 988, protocol = "TCP" }]
         }
       ]
     }

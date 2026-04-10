@@ -6,14 +6,19 @@
 #
 # Usage:
 #   ./scripts/add-sandbox.sh \
-#     --org cielara-sandbox4 \
-#     --gcp-project sandbox4evalsapplications
+#     --org cielara-sandbox5 \
+#     --gcp-project sandbox5evalsapplications
 #
 # Prerequisites:
-#   - gh auth login  (with scopes: gh auth refresh -s workflow,write:packages)
+#   - gh auth login  (with scopes: gh auth refresh -h github.com -s workflow,admin:org)
 #   - gcloud auth login --update-adc  (with project access to GCP_PROJECT)
+#   - gcloud IAM permission to mutate gs://terraform-state-contoso-common-1759949203
+#     (storage.buckets.setIamPolicy on that bucket — this is a cross-project dependency
+#     owned by the contoso-common GCP project; request access before running this script)
+#   - op signin --account xfabricsecurityinc  (1Password CLI authenticated)
+#   - Read access to vault ictqjbhdfjsbijl7x3l3fhcx6m in 1Password
 #   - Admin access on both xfabric-sec org and the new sandbox org
-#   - cielara-sync-bot GitHub App installed on xfabric-sec
+#   - cielara-sync-bot GitHub App installed on xfabric-sec and new sandbox org
 # =============================================================================
 
 set -euo pipefail
@@ -43,7 +48,11 @@ fi
 
 GH_SCOPES=$(gh auth status 2>&1 | grep "Token scopes" || true)
 if ! echo "${GH_SCOPES}" | grep -q "workflow"; then
-  err "gh token is missing 'workflow' scope. Run: gh auth refresh -s workflow"
+  err "gh token is missing 'workflow' scope. Run: gh auth refresh -h github.com -s workflow,admin:org"
+  exit 1
+fi
+if ! echo "${GH_SCOPES}" | grep -q "admin:org"; then
+  err "gh token is missing 'admin:org' scope. Run: gh auth refresh -h github.com -s workflow,admin:org"
   exit 1
 fi
 
@@ -51,6 +60,8 @@ fi
 
 ORG=""
 GCP_PROJECT=""
+# GitHub App private key — sourced from 1Password at runtime, no file needed.
+OP_PRIVATE_KEY_REF="op://ictqjbhdfjsbijl7x3l3fhcx6m/gfyrhhee6vaj4rnq2ceeyv4yua/private key"
 
 usage() {
   echo "Usage: $0 --org <github-org> --gcp-project <project-id>"
@@ -59,13 +70,24 @@ usage() {
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
-    --org)           ORG="$2";          shift 2 ;;
-    --gcp-project)   GCP_PROJECT="$2";  shift 2 ;;
+    --org)          ORG="$2";         shift 2 ;;
+    --gcp-project)  GCP_PROJECT="$2"; shift 2 ;;
     *) usage ;;
   esac
 done
 
 [[ -z "$ORG" || -z "$GCP_PROJECT" ]] && usage
+
+if ! op account list &>/dev/null; then
+  err "1Password CLI not authenticated. Run: eval \$(op signin --account xfabricsecurityinc)"
+  exit 1
+fi
+
+if ! op read "${OP_PRIVATE_KEY_REF}" >/dev/null 2>&1; then
+  err "Cannot read APP_PRIVATE_KEY from 1Password (${OP_PRIVATE_KEY_REF})."
+  err "Verify vault access: op vault list | grep ictqjbhdfjsbijl7x3l3fhcx6m"
+  exit 1
+fi
 
 REPO_NAME="contoso-payment"
 TARGET="${ORG}/${REPO_NAME}"
@@ -140,6 +162,7 @@ fi
 
 info "Granting required roles..."
 for role in \
+  roles/artifactregistry.admin \
   roles/cloudsql.admin \
   roles/compute.admin \
   roles/container.admin \
@@ -161,6 +184,26 @@ for role in \
 done
 
 ok "Roles granted"
+
+info "Granting read access to contoso-common remote state bucket..."
+gcloud storage buckets add-iam-policy-binding gs://terraform-state-contoso-common-1759949203 \
+  --member="serviceAccount:${SA_EMAIL}" \
+  --role="roles/storage.objectViewer" \
+  --quiet >/dev/null
+ok "Remote state bucket access granted"
+
+info "Creating Artifact Registry repository..."
+if gcloud artifacts repositories describe contoso-payment \
+  --location="${GCP_REGION}" --project="${GCP_PROJECT}" &>/dev/null 2>&1; then
+  skip "AR repository already exists"
+else
+  gcloud artifacts repositories create contoso-payment \
+    --repository-format=docker \
+    --location="${GCP_REGION}" \
+    --project="${GCP_PROJECT}" --quiet
+  ok "AR repository created"
+fi
+
 mkdir -p "${SA_KEY_DIR}"
 if [[ -f "${SA_KEY_FILE}" ]]; then
   skip "SA key file already exists at ${SA_KEY_FILE}"
@@ -208,7 +251,7 @@ region              = "us-central1"
 zone                = "us-central1-a"
 team                = "cielara-ai"
 cost_center         = "engineering"
-app_image           = "ghcr.io/${TARGET}:latest"
+app_image           = "us-central1-docker.pkg.dev/${GCP_PROJECT}/contoso-payment/app:latest"
 database_password   = "${ORG}-${REPO_NAME}"
 private_network_id  = "projects/${GCP_PROJECT}/global/networks/default"
 
@@ -285,27 +328,40 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
-      packages: write
     outputs:
-      image_ref: ${{ steps.image.outputs.ref }}
+      image_tag: ${{ steps.image.outputs.tag }}
 
     steps:
       - uses: actions/checkout@v4
 
-      - name: Derive image ref
+      - name: Authenticate to GCP
+        uses: google-github-actions/auth@v2
+        with:
+          credentials_json: ${{ secrets.GCP_SA_KEY }}
+
+      - name: Set up Cloud SDK
+        uses: google-github-actions/setup-gcloud@v2
+        with:
+          project_id: ${{ secrets.GCP_PROJECT_ID }}
+
+      - name: Bootstrap Artifact Registry repository
+        run: |
+          gcloud artifacts repositories create contoso-payment \
+            --repository-format=docker \
+            --location=${{ env.GCP_REGION }} \
+            --project=${{ secrets.GCP_PROJECT_ID }} 2>/dev/null || true
+
+      - name: Configure Docker for Artifact Registry
+        run: gcloud auth configure-docker ${{ env.GCP_REGION }}-docker.pkg.dev --quiet
+
+      - name: Derive image tag
         id: image
         run: |
-          REPO=$(echo "${{ github.repository }}" | tr '[:upper:]' '[:lower:]')
           TAG="sha-${GITHUB_SHA:0:7}"
-          echo "ref=ghcr.io/${REPO}:${TAG}" >> "$GITHUB_OUTPUT"
-          echo "latest=ghcr.io/${REPO}:latest" >> "$GITHUB_OUTPUT"
-
-      - name: Log in to GHCR
-        uses: docker/login-action@v3
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
+          REGISTRY="${{ env.GCP_REGION }}-docker.pkg.dev/${{ secrets.GCP_PROJECT_ID }}/contoso-payment"
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "ref=${REGISTRY}/app:${TAG}" >> "$GITHUB_OUTPUT"
+          echo "latest=${REGISTRY}/app:latest" >> "$GITHUB_OUTPUT"
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
@@ -320,17 +376,6 @@ jobs:
             ${{ steps.image.outputs.latest }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
-
-      - name: Make package public
-        run: |
-          PACKAGE_NAME=$(echo "${{ github.event.repository.name }}" | tr '[:upper:]' '[:lower:]')
-          gh api \
-            --method PATCH \
-            -H "Accept: application/vnd.github+json" \
-            /orgs/${{ github.repository_owner }}/packages/container/${PACKAGE_NAME} \
-            -f visibility=public || true
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
   deploy_infra:
     name: Deploy Infrastructure and App
@@ -358,6 +403,7 @@ jobs:
         working-directory: .
         run: |
           for api in \
+            artifactregistry.googleapis.com \
             compute.googleapis.com \
             container.googleapis.com \
             iam.googleapis.com \
@@ -386,6 +432,18 @@ jobs:
             gcloud storage buckets update "$BUCKET" --versioning
           fi
 
+      - name: Generate GitHub App token for Terraform modules
+        id: app-token
+        uses: actions/create-github-app-token@v1
+        with:
+          app-id: 3227433
+          private-key: ${{ secrets.APP_PRIVATE_KEY }}
+          owner: xfabric-sec
+
+      - name: Configure git credentials for Terraform modules
+        run: |
+          git config --global url."https://x-access-token:${{ steps.app-token.outputs.token }}@github.com/".insteadOf "https://github.com/"
+
       - name: Setup Terraform
         uses: hashicorp/setup-terraform@v3
         with:
@@ -403,10 +461,11 @@ jobs:
 
       - name: Terraform Plan
         run: |
+          IMAGE="${{ env.GCP_REGION }}-docker.pkg.dev/${{ secrets.GCP_PROJECT_ID }}/contoso-payment/app:${{ needs.build_push.outputs.image_tag }}"
           terraform plan \
             -var-file="ci.tfvars" \
             -var="project_id=${{ secrets.GCP_PROJECT_ID }}" \
-            -var="app_image=${{ needs.build_push.outputs.image_ref }}" \
+            -var="app_image=${IMAGE}" \
             -var="database_password=${{ secrets.DB_PASSWORD }}" \
             -var="private_network_id=projects/${{ secrets.GCP_PROJECT_ID }}/global/networks/default" \
             ${{ secrets.PAGERDUTY_KEY != '' && format('-var="pagerduty_integration_key={0}"', secrets.PAGERDUTY_KEY) || '' }} \
@@ -426,13 +485,28 @@ jobs:
         run: |
           if [ "${{ needs.deploy_infra.result }}" == "success" ]; then
             echo "Deployment complete"
-            echo "Image:   ${{ needs.build_push.outputs.image_ref }}"
+            echo "Image:   ${{ env.GCP_REGION }}-docker.pkg.dev/***/contoso-payment/app:${{ needs.build_push.outputs.image_tag }}"
             echo "Cluster: ${{ env.CLUSTER_NAME }} (${{ env.GCP_ZONE }})"
           else
             echo "Deployment failed — check job logs above"
             exit 1
           fi
 WORKFLOW
+
+info "Validating generated deploy.yml..."
+DEPLOY_YML="${TMPDIR}/repo/.github/workflows/deploy.yml"
+for needle in \
+  "Bootstrap Artifact Registry repository" \
+  "Configure Docker for Artifact Registry" \
+  "Derive image tag" \
+  "Generate GitHub App token for Terraform modules" \
+  "Configure git credentials for Terraform modules"; do
+  if ! grep -qF "${needle}" "${DEPLOY_YML}"; then
+    err "Generated deploy.yml missing required step: ${needle}"
+    exit 1
+  fi
+done
+ok "deploy.yml validation passed"
 
 # Commit and push sandbox-specific files
 git -C "${TMPDIR}/repo" config user.email "github-actions[bot]@users.noreply.github.com"
@@ -450,10 +524,11 @@ rm -rf "${TMPDIR}"
 # --- Step 6: Set GitHub secrets -----------------------------------------------
 
 step "[5/8] Setting GitHub secrets in ${TARGET}..."
-gh secret set GCP_PROJECT_ID --body "${GCP_PROJECT}"     --repo "${TARGET}"
-gh secret set GCP_SA_KEY     --repo "${TARGET}" < "${SA_KEY_FILE}"
-gh secret set DB_PASSWORD    --body "${DB_PASSWORD}"     --repo "${TARGET}"
-ok "Secrets set: GCP_PROJECT_ID, GCP_SA_KEY, DB_PASSWORD"
+gh secret set GCP_PROJECT_ID  --body "${GCP_PROJECT}" --repo "${TARGET}"
+gh secret set GCP_SA_KEY      --repo "${TARGET}" < "${SA_KEY_FILE}"
+gh secret set DB_PASSWORD     --body "${DB_PASSWORD}" --repo "${TARGET}"
+op read "${OP_PRIVATE_KEY_REF}" | gh secret set APP_PRIVATE_KEY --repo "${TARGET}"
+ok "Secrets set: GCP_PROJECT_ID, GCP_SA_KEY, DB_PASSWORD, APP_PRIVATE_KEY"
 
 # --- Step 7: Add to sync workflows in source repo ----------------------------
 
@@ -534,7 +609,6 @@ echo ""
 echo -e "  ${CYAN}3.${RESET} Review and merge the PR in ${SOURCE_REPO}"
 echo -e "     ${DIM}(triggers initial code sync → deploy to ${GCP_PROJECT})${RESET}"
 echo ""
-echo -e "  ${CYAN}4.${RESET} After first deploy succeeds, make the GHCR package public:"
-echo -e "     ${DIM}https://github.com/orgs/${ORG}/packages/container/contoso-payment/settings${RESET}"
-echo -e "     ${DIM}→ Change visibility → Public${RESET}"
+echo -e "  ${CYAN}4.${RESET} After first deploy succeeds, the app image is in Artifact Registry:"
+echo -e "     ${DIM}us-central1-docker.pkg.dev/${GCP_PROJECT}/contoso-payment/app${RESET}"
 echo -e "${BOLD}${GREEN}══════════════════════════════════════════════${RESET}"
