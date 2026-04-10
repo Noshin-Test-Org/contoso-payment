@@ -179,7 +179,8 @@ resource "kubernetes_deployment" "app" {
           }
         }
 
-        # Cloud SQL Auth Proxy sidecar (matching current configuration)
+        # Cloud SQL Auth Proxy sidecar — uses Workload Identity (ADC) for authentication.
+        # No credentials file needed; the GKE metadata server provides tokens via WI.
         container {
           name  = "cloud-sql-proxy"
           image = "gcr.io/cloud-sql-connectors/cloud-sql-proxy:2.8.0"
@@ -187,7 +188,6 @@ resource "kubernetes_deployment" "app" {
             "--private-ip=true",
             "--structured-logs",
             "--port=5432",
-            "--credentials-file=/var/secrets/google/key.json",
             var.db_env.connection_name,
           ]
           security_context {
@@ -197,11 +197,6 @@ resource "kubernetes_deployment" "app" {
           resources {
             limits   = { cpu = "100m", memory = "64Mi" }
             requests = { cpu = "25m", memory = "32Mi" }
-          }
-          volume_mount {
-            name       = "google-key"
-            mount_path = "/var/secrets/google"
-            read_only  = true
           }
         }
 

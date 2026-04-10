@@ -22,6 +22,12 @@ var (
 		Name: "azure_blob_upload_failures_total",
 		Help: "Total number of failed payment response uploads to Azure Blob Storage (for alerting when > 2)",
 	})
+
+	// GCS Payment Response Upload Failures
+	GCSUploadFailures = prometheus.NewCounter(prometheus.CounterOpts{
+		Name: "gcs_upload_failures_total",
+		Help: "Total number of failed payment response uploads to GCS (for alerting when > 2)",
+	})
 )
 
 // Init initializes and registers all metrics
@@ -30,6 +36,7 @@ func Init() {
 		HTTPRequestsSuccess,
 		PaymentFailures,
 		AzureBlobUploadFailures,
+		GCSUploadFailures,
 	)
 }
 
@@ -46,4 +53,9 @@ func RecordSuccessfulRequest() {
 // RecordAzureBlobUploadFailure records Azure Blob Storage payment response upload failure
 func RecordAzureBlobUploadFailure() {
 	AzureBlobUploadFailures.Inc()
+}
+
+// RecordGCSUploadFailure records GCS payment response upload failure
+func RecordGCSUploadFailure() {
+	GCSUploadFailures.Inc()
 }

@@ -113,6 +113,12 @@ resource "helm_release" "prometheus_stack" {
                   alertname = "AzureBlobUploadFailures"
                 }
                 receiver = "pagerduty"
+              },
+              {
+                match = {
+                  alertname = "GCSUploadFailures"
+                }
+                receiver = "pagerduty"
               }
             ]
           }

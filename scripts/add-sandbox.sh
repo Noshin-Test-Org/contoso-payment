@@ -162,7 +162,7 @@ fi
 
 info "Granting required roles..."
 for role in \
-  roles/artifactregistry.admin \
+  roles/artifactregistry.writer \
   roles/cloudsql.admin \
   roles/compute.admin \
   roles/container.admin \
@@ -344,13 +344,6 @@ jobs:
         with:
           project_id: ${{ secrets.GCP_PROJECT_ID }}
 
-      - name: Bootstrap Artifact Registry repository
-        run: |
-          gcloud artifacts repositories create contoso-payment \
-            --repository-format=docker \
-            --location=${{ env.GCP_REGION }} \
-            --project=${{ secrets.GCP_PROJECT_ID }} 2>/dev/null || true
-
       - name: Configure Docker for Artifact Registry
         run: gcloud auth configure-docker ${{ env.GCP_REGION }}-docker.pkg.dev --quiet
 
@@ -496,7 +489,6 @@ WORKFLOW
 info "Validating generated deploy.yml..."
 DEPLOY_YML="${TMPDIR}/repo/.github/workflows/deploy.yml"
 for needle in \
-  "Bootstrap Artifact Registry repository" \
   "Configure Docker for Artifact Registry" \
   "Derive image tag" \
   "Generate GitHub App token for Terraform modules" \
