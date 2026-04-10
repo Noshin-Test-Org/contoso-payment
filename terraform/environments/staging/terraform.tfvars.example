@@ -1,7 +1,10 @@
-# Development Environment Configuration
+# Staging Environment Configuration
+# Copy to terraform.tfvars and fill in values before running terraform apply.
+# Sensitive values (database_password, elasticsearch_*) are passed via -var
+# flags in CI and should never be committed to source control.
 
 # Core Configuration
-project_id  = "ordinal-gear-425404-f7"
+project_id  = "your-gcp-project-id"
 environment = "staging"
 app_name    = "contoso-payment"
 region      = "us-central1"
@@ -12,7 +15,8 @@ team        = "autoRCA"
 cost_center = "engineering"
 
 # Application Configuration
-app_image = "us-central1-docker.pkg.dev/ordinal-gear-425404-f7/contoso-payment/contoso-payment-app:latest"
+# Image is built and pushed to Artifact Registry by the deploy workflow.
+app_image = "us-central1-docker.pkg.dev/your-gcp-project-id/contoso-payment/app:latest"
 
 # Feature Flags
 enable_k8s        = true
@@ -20,6 +24,8 @@ enable_storage    = true
 enable_pubsub     = true
 enable_bigtable   = true
 enable_monitoring = true
+enable_opensearch = false
+enable_logging    = true
 
 # GKE Configuration
 gke_config = {
@@ -40,11 +46,14 @@ db_config = {
   backup_enabled      = false
   availability_type   = "ZONAL"
   deletion_protection = false
-  authorized_networks = []  # Empty for private IP setup
+  authorized_networks = []
 }
 
+# Required: set via -var="database_password=..." in CI (secret: DB_PASSWORD)
+# database_password = ""
+
 # Network Configuration (for private IP database connection)
-private_network_id = "projects/ordinal-gear-425404-f7/global/networks/default"
+private_network_id = "projects/your-gcp-project-id/global/networks/default"
 
 # Storage Configuration
 storage_config = {
@@ -62,12 +71,13 @@ bigtable_storage_type        = "SSD"
 bigtable_column_families     = ["cf1"]
 bigtable_deletion_protection = false
 
-# External Services
-elasticsearch_config = {
-  endpoint = "https://your-elasticsearch-endpoint:443"
-  port     = 443
-  username = ""
-  password = ""
-}
+# Elasticsearch Configuration
+# Leave host empty to disable; enable_logging controls whether the app indexes logs.
+elasticsearch_host     = ""
+elasticsearch_port     = 443
+elasticsearch_user     = ""
+elasticsearch_password = ""
 
+# PagerDuty integration key for AlertManager (optional)
+# Set via -var="pagerduty_integration_key=..." in CI (secret: PAGERDUTY_KEY)
 pagerduty_integration_key = ""
