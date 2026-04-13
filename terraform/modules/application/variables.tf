@@ -5,6 +5,16 @@ variable "app_name" {
   description = "Name of the application"
 }
 
+variable "app_mode" {
+  type        = string
+  description = "Application mode: 'web' or 'worker'"
+  default     = "web"
+  validation {
+    condition     = contains(["web", "worker"], var.app_mode)
+    error_message = "app_mode must be 'web' or 'worker'."
+  }
+}
+
 variable "namespace" {
   type        = string
   description = "Kubernetes namespace"
@@ -152,6 +162,12 @@ variable "service_account_key" {
   type        = string
   description = "Service account key JSON for Google Cloud authentication"
   sensitive   = true
+}
+
+variable "num_worker_objects" {
+  type        = number
+  description = "Number of Worker objects to create in worker mode (NUM_WORKER_OBJECTS)"
+  default     = 0
 }
 
 variable "labels" {

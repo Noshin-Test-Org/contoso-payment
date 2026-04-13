@@ -66,6 +66,7 @@ resource "kubernetes_deployment" "uc10_api" {
         container {
           name  = "app"
           image = var.app_image
+          args  = ["--app-mode=web"]
 
           port {
             container_port = 8080
@@ -143,6 +144,7 @@ resource "kubernetes_deployment" "uc10_worker" {
         container {
           name  = "app"
           image = var.app_image
+          args  = ["--app-mode=worker"]
 
           port {
             container_port = 8080

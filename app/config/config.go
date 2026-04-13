@@ -9,19 +9,20 @@ import (
 )
 
 type Config struct {
-	Server        ServerConfig
-	Database      DatabaseConfig
-	Payment       PaymentConfig
-	GCS           GCSConfig
-	CommonGCS     CommonGCSConfig
-	AzureBlob     AzureBlobConfig
-	Elasticsearch ElasticsearchConfig
-	PubSub        PubSubConfig
-	Bigtable      BigtableConfig
-	Spanner       SpannerConfig
-	KMS           KMSConfig
-	Sardine       SardineConfig
-	ServiceName   string
+	Server           ServerConfig
+	Database         DatabaseConfig
+	Payment          PaymentConfig
+	GCS              GCSConfig
+	CommonGCS        CommonGCSConfig
+	AzureBlob        AzureBlobConfig
+	Elasticsearch    ElasticsearchConfig
+	PubSub           PubSubConfig
+	Bigtable         BigtableConfig
+	Spanner          SpannerConfig
+	KMS              KMSConfig
+	Sardine          SardineConfig
+	ServiceName      string
+	NumWorkerObjects int // number of Worker objects to create in worker mode
 }
 
 type ServerConfig struct {
@@ -187,7 +188,8 @@ func Load() *Config {
 			BlockThreshold: 75.0,
 			Enabled:        os.Getenv("SARDINE_API_KEY") != "",
 		},
-		ServiceName: os.Getenv("SERVICE_NAME"),
+		ServiceName:      os.Getenv("SERVICE_NAME"),
+		NumWorkerObjects: getEnvIntDefault("NUM_WORKER_OBJECTS", 0),
 	}
 
 	// Validate mandatory fields

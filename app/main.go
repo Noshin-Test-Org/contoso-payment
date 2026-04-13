@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"database/sql"
+	"flag"
 	"fmt"
 	"net/http"
 	"time"
@@ -21,11 +22,19 @@ import (
 )
 
 func main() {
-	logging.Info("startup", "Starting RCA E2E Payment Service", nil)
+	appMode := flag.String("app-mode", "web", "Application mode: web or worker")
+	flag.Parse()
+
+	if *appMode != "web" && *appMode != "worker" {
+		panic(fmt.Sprintf("invalid --app-mode %q: must be 'web' or 'worker'", *appMode))
+	}
+
+	logging.Info("startup", fmt.Sprintf("Starting contoso-payment service with app_mode: %s", *appMode), nil)
 
 	// Load configuration
 	cfg := config.Load()
 	logging.Info("config", "Configuration loaded", map[string]any{
+		"app_mode":         *appMode,
 		"server_port":      cfg.Server.Port,
 		"db_host":          cfg.Database.Host,
 		"db_port":          cfg.Database.Port,
@@ -58,6 +67,15 @@ func main() {
 	logging.InitWithServiceNameAndES(cfg.ServiceName, esConfig)
 	logging.Info("metrics", "Prometheus metrics initialized successfully", nil)
 
+	switch *appMode {
+	case "web":
+		runWeb(cfg)
+	case "worker":
+		runWorker(cfg)
+	}
+}
+
+func runWeb(cfg *config.Config) {
 	// Initialize database
 	db := mustInitDB(cfg)
 	if cfg.Database.PoolSize > 0 {
@@ -100,7 +118,6 @@ func main() {
 				"bucket": cfg.GCS.BucketName,
 			})
 		} else {
-			// Test GCS connection
 			if err := gcsService.TestConnection(context.Background()); err != nil {
 				logging.ErrorWithDetails("gcs", "GCS connection test failed", err.Error(), map[string]any{
 					"bucket": cfg.GCS.BucketName,
@@ -151,7 +168,6 @@ func main() {
 				"audience":     cfg.AzureBlob.Audience,
 			})
 		} else {
-			// Test Azure Blob Storage connection
 			if err := azureBlobService.TestConnection(context.Background()); err != nil {
 				logging.ErrorWithDetails("azure_blob", "Azure Blob Storage connection test failed", err.Error(), map[string]any{
 					"container":    cfg.AzureBlob.ContainerName,
@@ -184,7 +200,6 @@ func main() {
 				"subscription_name": cfg.PubSub.SubscriptionName,
 			})
 		} else {
-			// Test Pub/Sub connection
 			if err := pubsubService.TestConnection(context.Background()); err != nil {
 				logging.ErrorWithDetails("pubsub", "Pub/Sub connection test failed", err.Error(), map[string]any{
 					"topic_name":        cfg.PubSub.TopicName,
@@ -193,12 +208,10 @@ func main() {
 			} else {
 				logging.Info("pubsub", "Pub/Sub service initialized and tested successfully", nil)
 
-				// Send test message on startup
 				if err := pubsubService.SendTestMessage(context.Background(), cfg.ServiceName); err != nil {
 					logging.ErrorWithDetails("pubsub", "Failed to send test message", err.Error(), nil)
 				}
 
-				// Start message consumer in a goroutine
 				go func() {
 					if err := pubsubService.StartMessageConsumer(context.Background(), cfg.ServiceName); err != nil {
 						logging.ErrorWithDetails("pubsub", "Message consumer failed", err.Error(), nil)
@@ -226,7 +239,6 @@ func main() {
 				"table_name":    cfg.Bigtable.TableName,
 			})
 		} else {
-			// Test Bigtable connection
 			if err := bigtableService.TestConnection(context.Background()); err != nil {
 				logging.ErrorWithDetails("bigtable", "Bigtable connection test failed", err.Error(), map[string]any{
 					"instance_name": cfg.Bigtable.InstanceName,
@@ -256,7 +268,6 @@ func main() {
 				"database_name": cfg.Spanner.DatabaseName,
 			})
 		} else {
-			// Test Spanner connection
 			if err := spannerService.TestConnection(context.Background()); err != nil {
 				logging.ErrorWithDetails("spanner", "Spanner connection test failed", err.Error(), map[string]any{
 					"instance_name": cfg.Spanner.InstanceName,
@@ -287,7 +298,6 @@ func main() {
 				"crypto_key": cfg.KMS.CryptoKey,
 			})
 		} else {
-			// Test KMS connection
 			if err := kmsService.TestConnection(context.Background()); err != nil {
 				logging.ErrorWithDetails("kms", "KMS connection test failed", err.Error(), map[string]any{
 					"keyring":    cfg.KMS.KeyRing,
@@ -325,7 +335,6 @@ func main() {
 	logging.Info("service", "Initializing payment service", nil)
 	paymentService := service.NewPaymentService(paymentRepo, processor, gcsService, azureBlobService, pubsubService, bigtableService, spannerService, kmsService, sardineService, cfg.ServiceName)
 
-	// Ensure GCS, Azure Blob Storage,, Pub/Sub, Bigtable, Spanner, and KMS clients are closed on shutdown
 	defer func() {
 		if commonGCSService != nil {
 			logging.Info("common_gcs", "Closing CommonGCS service connection", nil)
@@ -366,11 +375,9 @@ func main() {
 	logging.Info("router", "Setting up HTTP router and middleware", nil)
 	router := chi.NewRouter()
 
-	// Middleware
 	router.Use(middleware.Recoverer)
 	router.Use(middleware.Timeout(60 * time.Second))
 
-	// Health check endpoint
 	router.Get("/healthz", func(w http.ResponseWriter, r *http.Request) {
 		logging.InfoWithAddr("health", "Health check request", r.RemoteAddr, nil)
 		w.Header().Set("Content-Type", "application/json")
@@ -378,18 +385,15 @@ func main() {
 		_, _ = w.Write([]byte(`{"status":"ok","service":"payment-service"}`))
 	})
 
-	// Metrics endpoint
 	router.Handle("/metrics", promhttp.Handler())
 
-	// Payment endpoints
 	logging.Info("router", "Registering payment API endpoints", nil)
 	router.Post("/make-payment", paymentHandler.MakePayment)
 	router.Get("/payments/{id}", paymentHandler.GetPayment)
 	router.Get("/payments/{id}/verify", paymentHandler.VerifyPayment)
 	router.Get("/payments", paymentHandler.ListPayments)
-	router.Get("/common-objects", commonGCSHandler.ListObjects) // test/demo endpoint, intentionally unauthenticated
+	router.Get("/common-objects", commonGCSHandler.ListObjects)
 
-	// Start server
 	addr := ":" + cfg.Server.Port
 	logging.Info("server", "Payment service ready", map[string]any{
 		"address": addr,
@@ -411,6 +415,55 @@ func main() {
 	}
 }
 
+func runWorker(cfg *config.Config) {
+	if cfg.NumWorkerObjects < 0 {
+		logging.FatalWithDetails("worker", "Invalid number of worker objects", fmt.Sprintf("num_worker_objects must be greater than or equal to 0, got %d", cfg.NumWorkerObjects), nil)
+	}
+
+	logging.Info("worker", "Worker starting", map[string]any{
+		"service_name":       cfg.ServiceName,
+		"num_worker_objects": cfg.NumWorkerObjects,
+	})
+
+	workers := make([]*service.Worker, cfg.NumWorkerObjects)
+	for i := range workers {
+		workers[i] = service.NewWorker()
+		logging.Info("worker", "Worker allocated", map[string]any{
+			"index": i,
+		})
+	}
+
+	// Health endpoint for liveness/readiness probes
+	go func() {
+		mux := http.NewServeMux()
+		mux.HandleFunc("/healthz", func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusOK)
+			_, _ = w.Write([]byte(`{"status":"ok","service":"payment-worker"}`))
+		})
+		addr := ":" + cfg.Server.Port
+		logging.Info("worker", "Worker health server listening", map[string]any{"address": addr})
+		if err := http.ListenAndServe(addr, mux); err != nil {
+			logging.FatalWithDetails("worker", "Worker health server failed", err.Error(), nil)
+		}
+	}()
+
+	for {
+		// Touch every worker's buffer on each heartbeat to keep pages resident
+		// in physical memory (working set). The Go runtime may otherwise advise
+		// the kernel that GC-scanned pages are reclaimable (MADV_FREE/DONTNEED),
+		// causing working_set_bytes to drop even though the memory is allocated.
+		for _, w := range workers {
+			w.Touch()
+		}
+		logging.Info("worker", "Worker heartbeat", map[string]any{
+			"service_name":       cfg.ServiceName,
+			"num_worker_objects": len(workers),
+		})
+		time.Sleep(60 * time.Second)
+	}
+}
+
 func mustInitDB(cfg *config.Config) *sql.DB {
 	dsn := fmt.Sprintf("host=%s port=%s user=%s password=%s dbname=%s sslmode=%s",
 		cfg.Database.Host,
@@ -426,13 +479,33 @@ func mustInitDB(cfg *config.Config) *sql.DB {
 		logging.FatalWithDetails("database", "Failed to open database connection", err.Error(), nil)
 	}
 
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancel()
+	const maxAttempts = 6
+	const retryInterval = 10 * time.Second
 
-	if err := db.PingContext(ctx); err != nil {
-		logging.FatalWithDetails("database", "Failed to connect to database", err.Error(), nil)
+	for attempt := 1; attempt <= maxAttempts; attempt++ {
+		logging.Info("database", fmt.Sprintf("Attempting database connection %d/%d", attempt, maxAttempts), nil)
+
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		err = db.PingContext(ctx)
+		cancel()
+
+		if err == nil {
+			logging.Info("database", "Database connection established successfully", nil)
+			return db
+		}
+
+		logging.ErrorWithDetails("database", "Failed to connect to database, retrying", err.Error(), map[string]any{
+			"attempt":      attempt,
+			"max_attempts": maxAttempts,
+			"retry_in":     retryInterval.String(),
+		})
+
+		if attempt == maxAttempts {
+			logging.FatalWithDetails("database", "Failed to connect to database after all attempts", err.Error(), nil)
+		}
+
+		time.Sleep(retryInterval)
 	}
 
-	logging.Info("database", "Database connection established successfully", nil)
 	return db
 }

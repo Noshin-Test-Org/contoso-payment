@@ -132,6 +132,7 @@ module "application" {
   app_name             = "${local.name_prefix}-app"
   namespace            = var.app_name
   app_image            = var.app_image
+  app_mode             = "web"
   service_name         = "${local.name_prefix}-app"
   service_account_name = module.iam[0].kubernetes_service_account_name
   replicas             = 3
@@ -223,6 +224,8 @@ module "worker_application" {
   app_name             = "${local.name_prefix}-worker"
   namespace            = var.app_name
   app_image            = var.app_image
+  app_mode             = "worker"
+  num_worker_objects   = 2
   service_name         = "${local.name_prefix}-worker"
   service_account_name = module.iam[0].kubernetes_service_account_name
   replicas             = 2

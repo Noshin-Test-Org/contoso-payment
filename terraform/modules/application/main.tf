@@ -48,6 +48,7 @@ resource "kubernetes_config_map" "app_env" {
     KMS_LOCATION             = var.kms_env.location
     KMS_KEYRING_NAME         = var.kms_env.keyring_name
     KMS_CRYPTO_KEY_NAME      = var.kms_env.crypto_key_name
+    NUM_WORKER_OBJECTS       = tostring(var.num_worker_objects)
   }
 }
 
@@ -94,6 +95,7 @@ resource "kubernetes_deployment" "app" {
           name              = "app"
           image             = var.app_image
           image_pull_policy = "Always"
+          args              = ["--app-mode=${var.app_mode}"]
 
           port {
             name           = "http"
@@ -144,16 +146,16 @@ resource "kubernetes_deployment" "app" {
               path = "/healthz"
               port = "http"
             }
-            initial_delay_seconds = 10
-            period_seconds        = 20
+            initial_delay_seconds = 60
+            period_seconds        = 30
           }
           readiness_probe {
             http_get {
               path = "/healthz"
               port = "http"
             }
-            initial_delay_seconds = 5
-            period_seconds        = 10
+            initial_delay_seconds = 60
+            period_seconds        = 30
           }
 
           # Lifecycle hooks for graceful shutdown
