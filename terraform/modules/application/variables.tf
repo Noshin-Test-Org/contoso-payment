@@ -170,6 +170,18 @@ variable "num_worker_objects" {
   default     = 0
 }
 
+variable "contoso_common_url" {
+  type        = string
+  description = "Base URL for the contoso-common service (CONTOSO_COMMON_URL)"
+  default     = ""
+}
+
+variable "contoso_common_ip" {
+  type        = string
+  description = "Internal LB IP of contoso-common, added to egress NetworkPolicy on port 80"
+  default     = ""
+}
+
 variable "labels" {
   type        = map(string)
   description = "Labels to apply to all resources"

@@ -21,8 +21,9 @@ type Config struct {
 	Spanner          SpannerConfig
 	KMS              KMSConfig
 	Sardine          SardineConfig
-	ServiceName      string
-	NumWorkerObjects int // number of Worker objects to create in worker mode
+	ServiceName        string
+	NumWorkerObjects   int    // number of Worker objects to create in worker mode
+	ContosoCommonURL   string // base URL for the contoso-common service
 }
 
 type ServerConfig struct {
@@ -190,6 +191,7 @@ func Load() *Config {
 		},
 		ServiceName:      os.Getenv("SERVICE_NAME"),
 		NumWorkerObjects: getEnvIntDefault("NUM_WORKER_OBJECTS", 0),
+		ContosoCommonURL: os.Getenv("CONTOSO_COMMON_URL"),
 	}
 
 	// Validate mandatory fields

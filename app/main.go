@@ -3,9 +3,11 @@ package main
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"flag"
 	"fmt"
 	"net/http"
+	"strconv"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -415,22 +417,45 @@ func runWeb(cfg *config.Config) {
 	}
 }
 
+func fetchFeatureFlagInt(contosoCommonURL, flagName string) int {
+	url := contosoCommonURL + "/feature-flags/" + flagName
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+	if err != nil {
+		logging.FatalWithDetails("worker", fmt.Sprintf("Failed to build request for %s feature flag", flagName), err.Error(), map[string]any{"url": url})
+	}
+
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		logging.FatalWithDetails("worker", fmt.Sprintf("Failed to fetch %s feature flag", flagName), err.Error(), map[string]any{"url": url})
+	}
+	defer resp.Body.Close()
+
+	var payload struct {
+		Value string `json:"value"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&payload); err != nil {
+		logging.FatalWithDetails("worker", fmt.Sprintf("Failed to decode %s feature flag response", flagName), err.Error(), nil)
+	}
+
+	logging.Info("worker", fmt.Sprintf("FeatureFlag %s=\"%s\"", flagName, payload.Value), nil)
+
+	val, err := strconv.Atoi(payload.Value)
+	if err != nil || val <= 0 {
+		logging.FatalWithDetails("worker", fmt.Sprintf("Invalid %s value from contoso-common", flagName), fmt.Sprintf("value=%q", payload.Value), nil)
+	}
+
+	return val
+}
+
 func runWorker(cfg *config.Config) {
 	if cfg.NumWorkerObjects < 0 {
 		logging.FatalWithDetails("worker", "Invalid number of worker objects", fmt.Sprintf("num_worker_objects must be greater than or equal to 0, got %d", cfg.NumWorkerObjects), nil)
 	}
-
-	logging.Info("worker", "Worker starting", map[string]any{
-		"service_name":       cfg.ServiceName,
-		"num_worker_objects": cfg.NumWorkerObjects,
-	})
-
-	workers := make([]*service.Worker, cfg.NumWorkerObjects)
-	for i := range workers {
-		workers[i] = service.NewWorker()
-		logging.Info("worker", "Worker allocated", map[string]any{
-			"index": i,
-		})
+	if cfg.ContosoCommonURL == "" {
+		logging.FatalWithDetails("worker", "CONTOSO_COMMON_URL is required in worker mode", "", nil)
 	}
 
 	// Health endpoint for liveness/readiness probes
@@ -448,6 +473,20 @@ func runWorker(cfg *config.Config) {
 		}
 	}()
 
+	logging.Info("worker", fmt.Sprintf("Fetching feature flags from %s", cfg.ContosoCommonURL), nil)
+
+	memoryMiB := fetchFeatureFlagInt(cfg.ContosoCommonURL, "WorkerMemoryMiB")
+	sleepMs := fetchFeatureFlagInt(cfg.ContosoCommonURL, "WorkerSleepMs")
+	cpuIterations := fetchFeatureFlagInt(cfg.ContosoCommonURL, "WorkerCPUIterations")
+
+	logging.Info("worker", fmt.Sprintf("Worker starting service=%s num_worker_objects=%d memory_mib=%d sleep_ms=%d cpu_iterations=%d", cfg.ServiceName, cfg.NumWorkerObjects, memoryMiB, sleepMs, cpuIterations), nil)
+
+	workers := make([]*service.Worker, cfg.NumWorkerObjects)
+	for i := range workers {
+		workers[i] = service.NewWorker(memoryMiB, sleepMs, cpuIterations)
+		logging.Info("worker", fmt.Sprintf("Worker #%d created", i), nil)
+	}
+
 	for {
 		// Touch every worker's buffer on each heartbeat to keep pages resident
 		// in physical memory (working set). The Go runtime may otherwise advise
@@ -455,12 +494,10 @@ func runWorker(cfg *config.Config) {
 		// causing working_set_bytes to drop even though the memory is allocated.
 		for _, w := range workers {
 			w.Touch()
+			w.Crunch()
 		}
-		logging.Info("worker", "Worker heartbeat", map[string]any{
-			"service_name":       cfg.ServiceName,
-			"num_worker_objects": len(workers),
-		})
-		time.Sleep(60 * time.Second)
+
+		time.Sleep(time.Duration(sleepMs) * time.Millisecond)
 	}
 }
 

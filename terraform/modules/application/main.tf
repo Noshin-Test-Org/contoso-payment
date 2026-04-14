@@ -20,6 +20,7 @@ resource "kubernetes_config_map" "app_env" {
   }
   data = {
     SERVICE_NAME             = var.service_name
+    CONTOSO_COMMON_URL       = var.contoso_common_url
     GCS_BUCKET_NAME          = var.gcs_env.bucket_name
     GCS_BUCKET_LOCATION      = var.gcs_env.bucket_location
     GCS_PROJECT_ID           = var.gcs_env.project_id
@@ -253,39 +254,48 @@ resource "kubernetes_manifest" "payment_egress_policy" {
         }
       }
       policyTypes = ["Egress"]
-      egress = [
-        # Allow DNS resolution (kube-dns)
-        {
-          ports = [
-            { port = 53, protocol = "UDP" },
-            { port = 53, protocol = "TCP" }
-          ]
-        },
-        # Allow all outbound HTTPS — covers GCP APIs (Cloud Storage, Pub/Sub,
-        # Bigtable, Spanner, KMS, Cloud SQL Admin, IAM, STS), Sardine fraud
-        # detection (api.sardine.ai), and any other TLS-only service.
-        {
-          to    = [{ ipBlock = { cidr = "0.0.0.0/0" } }]
-          ports = [{ port = 443, protocol = "TCP" }]
-        },
-        # Allow Cloud SQL Auth Proxy to reach the instance private IP.
-        # The proxy sidecar uses --private-ip=true and connects to the Cloud SQL
-        # instance on port 3307 over its VPC private address (10.x.x.x).
-        # The app→proxy hop is loopback (127.0.0.1:5432) and is not subject to
-        # NetworkPolicy — only this outbound proxy→SQL leg needs an explicit rule.
-        {
-          to    = [{ ipBlock = { cidr = "10.0.0.0/8" } }]
-          ports = [{ port = 3307, protocol = "TCP" }]
-        },
-        # Allow GKE metadata server for Workload Identity token acquisition.
-        # GKE's iptables DNAT rewrites 169.254.169.254:80 to 169.254.169.252:988
-        # (gke-metadata-server --addr) before Calico evaluates egress. The rule
-        # must match the post-DNAT destination, not the original link-local address.
-        {
-          to    = [{ ipBlock = { cidr = "169.254.169.252/32" } }]
-          ports = [{ port = 988, protocol = "TCP" }]
-        }
-      ]
+      egress = concat(
+        [
+          # Allow DNS resolution (kube-dns)
+          {
+            ports = [
+              { port = 53, protocol = "UDP" },
+              { port = 53, protocol = "TCP" }
+            ]
+          },
+          # Allow all outbound HTTPS — covers GCP APIs (Cloud Storage, Pub/Sub,
+          # Bigtable, Spanner, KMS, Cloud SQL Admin, IAM, STS), Sardine fraud
+          # detection (api.sardine.ai), and any other TLS-only service.
+          {
+            to    = [{ ipBlock = { cidr = "0.0.0.0/0" } }]
+            ports = [{ port = 443, protocol = "TCP" }]
+          },
+          # Allow Cloud SQL Auth Proxy to reach the instance private IP.
+          # The proxy sidecar uses --private-ip=true and connects to the Cloud SQL
+          # instance on port 3307 over its VPC private address (10.x.x.x).
+          # The app→proxy hop is loopback (127.0.0.1:5432) and is not subject to
+          # NetworkPolicy — only this outbound proxy→SQL leg needs an explicit rule.
+          {
+            to    = [{ ipBlock = { cidr = "10.0.0.0/8" } }]
+            ports = [{ port = 3307, protocol = "TCP" }]
+          },
+          # Allow GKE metadata server for Workload Identity token acquisition.
+          # GKE's iptables DNAT rewrites 169.254.169.254:80 to 169.254.169.252:988
+          # (gke-metadata-server --addr) before Calico evaluates egress. The rule
+          # must match the post-DNAT destination, not the original link-local address.
+          {
+            to    = [{ ipBlock = { cidr = "169.254.169.252/32" } }]
+            ports = [{ port = 988, protocol = "TCP" }]
+          }
+        ],
+        # Allow HTTP to contoso-common internal LB for feature flag queries (worker only).
+        var.contoso_common_ip != "" ? [
+          {
+            to    = [{ ipBlock = { cidr = "${var.contoso_common_ip}/32" } }]
+            ports = [{ port = 80, protocol = "TCP" }]
+          }
+        ] : []
+      )
     }
   }
 

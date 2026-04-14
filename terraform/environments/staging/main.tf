@@ -230,6 +230,8 @@ module "worker_application" {
   service_account_name = module.iam[0].kubernetes_service_account_name
   replicas             = 2
   enable_k8s           = var.enable_k8s
+  contoso_common_url   = data.terraform_remote_state.common.outputs.application_rest_endpoint
+  contoso_common_ip    = trimprefix(data.terraform_remote_state.common.outputs.application_rest_endpoint, "http://")
 
   # Same database config and pool_size as the main app
   db_env = {
