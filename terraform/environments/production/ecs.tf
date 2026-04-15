@@ -6,7 +6,7 @@ resource "aws_ecs_cluster" "main" {
 
 resource "aws_cloudwatch_log_group" "app" {
   name              = "/ecs/${local.name_prefix}-app"
-  retention_in_days  = 7
+  retention_in_days = 7
 
   tags = local.common_tags
 }
@@ -62,12 +62,12 @@ resource "aws_ecs_task_definition" "app" {
   memory                   = 512
 
   execution_role_arn = aws_iam_role.ecs_execution.arn
-  task_role_arn     = aws_iam_role.ecs_task.arn
+  task_role_arn      = aws_iam_role.ecs_task.arn
 
   container_definitions = jsonencode([
     {
-      name  = "app"
-      image = "hashicorp/http-echo"
+      name    = "app"
+      image   = "hashicorp/http-echo"
       command = ["-listen=:8080", "-text=OK"]
       portMappings = [
         {
@@ -79,7 +79,7 @@ resource "aws_ecs_task_definition" "app" {
         logDriver = "awslogs"
         options = {
           "awslogs-group"         = aws_cloudwatch_log_group.app.name
-          "awslogs-region"       = var.aws_region
+          "awslogs-region"        = var.aws_region
           "awslogs-stream-prefix" = "ecs"
         }
       }

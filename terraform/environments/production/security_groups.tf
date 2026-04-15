@@ -1,7 +1,7 @@
 resource "aws_security_group" "alb" {
   name_prefix = "${local.name_prefix}-alb-"
-  description  = "ALB for API services"
-  vpc_id       = aws_vpc.main.id
+  description = "ALB for API services"
+  vpc_id      = aws_vpc.main.id
 
   ingress {
     from_port   = 80

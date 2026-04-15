@@ -5,8 +5,9 @@ terraform {
 
   required_providers {
     google = {
-      source  = "hashicorp/google"
-      version = "~> 5.30"
+      source = "hashicorp/google"
+      # Same minor as all modules (~> 5.45 => 5.45.x); avoids empty intersection with ~> 5.30.
+      version = "~> 5.45"
     }
     kubernetes = {
       source  = "hashicorp/kubernetes"

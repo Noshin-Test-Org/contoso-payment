@@ -201,6 +201,8 @@ module "application" {
     enabled  = var.enable_logging
   }
 
+  elasticsearch_egress_cidrs = local.elasticsearch_egress_cidrs
+
   service_account_key = module.iam[0].service_account_key
 
   labels = local.common_labels
@@ -290,6 +292,8 @@ module "worker_application" {
     index    = local.elasticsearch_index
     enabled  = var.enable_logging
   }
+
+  elasticsearch_egress_cidrs = local.elasticsearch_egress_cidrs
 
   service_account_key = module.iam[0].service_account_key
 

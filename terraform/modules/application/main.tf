@@ -8,6 +8,51 @@ terraform {
   }
 }
 
+variable "elasticsearch_egress_cidrs" {
+  type        = list(string)
+  description = "CIDRs allowed for outbound TCP to Elasticsearch when elasticsearch_env.enabled (use for DNS names; plain IPv4 in elasticsearch_env.host also gets /32 automatically)"
+  default     = []
+}
+
+# Fixed pod egress HTTPS destinations (TCP/443). NetworkPolicy only understands
+# CIDRs — it cannot name individual GCP API products. Cloud Storage, Pub/Sub,
+# Bigtable, Spanner, KMS, Cloud SQL Admin, IAM, STS, and other client libraries
+# that target *.googleapis.com share the same fronts when the VPC uses Private
+# Google Access and Cloud DNS (or equivalent) sends googleapis names to
+# restricted.googleapis.com VIPs below.
+#
+# Without that DNS path, public *.googleapis.com resolves to wider Google edges
+# (see https://www.gstatic.com/ipranges/goog.json). Cloud SQL Auth Proxy, OAuth
+# token (oauth2.googleapis.com), and GCS JSON API need TCP/443 to those fronts —
+# var.googleapis_public_https_cidrs covers them (merged with restricted VIPs below).
+#
+# Sardine (api.sardine.ai): addresses captured at policy authoring time; re-check
+# with dig if outbound TLS to Sardine fails after provider changes.
+locals {
+  payment_egress_https_cidrs = [
+    "199.36.153.4/30",
+    "199.36.153.8/30",
+    "34.120.14.251/32",
+    "2600:1901:0:6ccc::/128",
+  ]
+
+  payment_egress_https_dest_cidrs = distinct(concat(
+    local.payment_egress_https_cidrs,
+    var.googleapis_public_https_cidrs,
+  ))
+
+  # Elasticsearch: NetworkPolicy needs CIDRs. Plain IPv4 in host gets /32; hostnames
+  # and URLs require var.elasticsearch_egress_cidrs (resolve DNS, use /32 or ranges).
+  elasticsearch_host_for_policy   = try(split("/", replace(replace(var.elasticsearch_env.host, "https://", ""), "http://", ""))[0], "")
+  elasticsearch_host_ip_candidate = split(":", local.elasticsearch_host_for_policy)[0]
+  elasticsearch_host_ipv4_cidr = (
+    var.elasticsearch_env.enabled &&
+    local.elasticsearch_host_ip_candidate != "" &&
+    can(cidrhost("${local.elasticsearch_host_ip_candidate}/32", 0))
+  ) ? ["${local.elasticsearch_host_ip_candidate}/32"] : []
+  elasticsearch_egress_dest_cidrs = distinct(concat(var.elasticsearch_egress_cidrs, local.elasticsearch_host_ipv4_cidr))
+}
+
 # Namespace is created by the IAM module
 
 # ConfigMap for non-sensitive environment variables
@@ -226,14 +271,12 @@ resource "kubernetes_deployment" "app" {
 }
 
 # Payment service egress network policy
-# Restricts outbound traffic from payment pods to approved destinations only.
-# Default-deny egress — only DNS, outbound HTTPS, Cloud SQL, and the GKE
-# node-local metadata server are permitted.
-#
-# Note on GCP API CIDRs: the restricted.googleapis.com ranges (199.36.153.4/30,
-# 199.36.153.8/30) only work when the VPC DNS policy overrides googleapis.com
-# resolution. Without that DNS configuration, GCP APIs resolve to regular Google
-# public IPs. We allow all HTTPS outbound instead to avoid this dependency.
+# Default-deny egress for matched pods. Permitted: kube DNS, HTTPS to restricted
+# Google API VIPs + public googleapis CIDRs (local.payment_egress_https_dest_cidrs), optional
+# Elasticsearch (var.elasticsearch_env + elasticsearch_egress_cidrs / IPv4 host),
+# Cloud SQL proxy to private IP:3307, GKE metadata for Workload Identity, and
+# optional contoso-common on :80. Cloud SQL Auth Proxy outbound uses TCP 3307 to the
+# instance private IP (Google tunnel port for all DB engines; see Cloud SQL docs).
 #
 # Note on GKE metadata server: GKE's iptables DNAT rewrites 169.254.169.254:80
 # to 169.254.169.252:988 (the gke-metadata-server --addr) before Calico's filter
@@ -263,20 +306,23 @@ resource "kubernetes_manifest" "payment_egress_policy" {
               { port = 53, protocol = "TCP" }
             ]
           },
-          # Allow all outbound HTTPS — covers GCP APIs (Cloud Storage, Pub/Sub,
-          # Bigtable, Spanner, KMS, Cloud SQL Admin, IAM, STS), Sardine fraud
-          # detection (api.sardine.ai), and any other TLS-only service.
+          # HTTPS: restricted Google API VIPs + optional public googleapis edges (sqladmin, etc.).
           {
-            to    = [{ ipBlock = { cidr = "0.0.0.0/0" } }]
+            to = [
+              for cidr in local.payment_egress_https_dest_cidrs : { ipBlock = { cidr = cidr } }
+            ]
             ports = [{ port = 443, protocol = "TCP" }]
           },
-          # Allow Cloud SQL Auth Proxy to reach the instance private IP.
-          # The proxy sidecar uses --private-ip=true and connects to the Cloud SQL
-          # instance on port 3307 over its VPC private address (10.x.x.x).
-          # The app→proxy hop is loopback (127.0.0.1:5432) and is not subject to
-          # NetworkPolicy — only this outbound proxy→SQL leg needs an explicit rule.
+          # Allow Cloud SQL Auth Proxy to reach the instance private IP on the
+          # server tunnel port 3307 (not the local --port=5432 listener). RFC1918
+          # covers typical private services access / PSC allocations (not only 10/8).
+          # App→proxy is loopback (127.0.0.1:5432) and is not filtered by NetworkPolicy.
           {
-            to    = [{ ipBlock = { cidr = "10.0.0.0/8" } }]
+            to = [
+              { ipBlock = { cidr = "10.0.0.0/8" } },
+              { ipBlock = { cidr = "172.16.0.0/12" } },
+              { ipBlock = { cidr = "192.168.0.0/16" } },
+            ]
             ports = [{ port = 3307, protocol = "TCP" }]
           },
           # Allow GKE metadata server for Workload Identity token acquisition.
@@ -293,6 +339,15 @@ resource "kubernetes_manifest" "payment_egress_policy" {
           {
             to    = [{ ipBlock = { cidr = "${var.contoso_common_ip}/32" } }]
             ports = [{ port = 80, protocol = "TCP" }]
+          }
+        ] : [],
+        # Elasticsearch (TLS) — same port as ELASTICSEARCH_* env (often 443).
+        var.elasticsearch_env.enabled && length(local.elasticsearch_egress_dest_cidrs) > 0 ? [
+          {
+            to = [
+              for cidr in local.elasticsearch_egress_dest_cidrs : { ipBlock = { cidr = cidr } }
+            ]
+            ports = [{ port = var.elasticsearch_env.port, protocol = "TCP" }]
           }
         ] : []
       )

@@ -3,7 +3,7 @@ terraform {
   required_providers {
     google = {
       source  = "hashicorp/google"
-      version = "~> 5.30"
+      version = "~> 5.45"
     }
     random = {
       source  = "hashicorp/random"
@@ -33,6 +33,7 @@ resource "google_service_networking_connection" "private_vpc_connection" {
   network                 = var.private_network_id
   service                 = "servicenetworking.googleapis.com"
   reserved_peering_ranges = [google_compute_global_address.private_ip_range[0].name]
+  # If creating a new connection fails, update the existing connection (e.g. peering range changes).
   update_on_creation_fail = true
 }
 

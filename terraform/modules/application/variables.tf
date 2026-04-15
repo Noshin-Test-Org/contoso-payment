@@ -182,6 +182,25 @@ variable "contoso_common_ip" {
   default     = ""
 }
 
+# Public Google API edge prefixes (from https://www.gstatic.com/ipranges/goog.json) for
+# *.googleapis.com when VPC DNS does not send traffic to restricted.googleapis.com.
+# Covers sqladmin (Cloud SQL proxy), oauth2.googleapis.com (ADC token exchange), and
+# storage.googleapis.com / other JSON API hosts that resolve to these ranges. Set to []
+# when Private Google Access + DNS use only restricted VIPs (199.36.153.*).
+variable "googleapis_public_https_cidrs" {
+  type        = list(string)
+  description = "IPv4 CIDRs allowed for HTTPS to public Google API fronts (sqladmin, oauth2, storage APIs, etc.). Use [] if all googleapis traffic uses restricted.googleapis.com VIPs only."
+  default = [
+    "74.125.0.0/16",
+    "173.194.0.0/16",
+    "192.178.0.0/15",
+    "142.250.0.0/15",
+    "172.217.0.0/16",
+    "108.177.0.0/17",
+    "209.85.128.0/17",
+  ]
+}
+
 variable "labels" {
   type        = map(string)
   description = "Labels to apply to all resources"

@@ -1,5 +1,11 @@
 # Local values and computed configurations
 
+variable "elasticsearch_egress_cidrs" {
+  type        = list(string)
+  description = "CIDRs for NetworkPolicy egress to Elasticsearch when enable_logging uses a hostname (not a plain IPv4 in elasticsearch_host). Resolve the ES endpoint and list /32s or provider ranges."
+  default     = []
+}
+
 module "labels" {
   source = "git::https://github.com/xfabric-sec/contoso-common.git//terraform/shared_modules/labels?ref=v1.0.0"
 
@@ -25,7 +31,8 @@ locals {
   database_user = "appuser"
 
   # Elasticsearch
-  elasticsearch_index = "${local.name_prefix}-index"
+  elasticsearch_index        = "${local.name_prefix}-index"
+  elasticsearch_egress_cidrs = var.elasticsearch_egress_cidrs
 
   # Spanner Configuration
   spanner_instance_name = "${local.name_prefix}-spanner"
