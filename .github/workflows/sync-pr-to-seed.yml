@@ -1,0 +1,178 @@
+# =============================================================================
+# Promote Labeled PRs to Seed Org
+# =============================================================================
+#
+# SETUP GUIDE
+# -----------
+# 1. GitHub App
+#    - App must be installed on cielara-sandbox-seed org
+#    - Secrets APP_ID and APP_PRIVATE_KEY must exist in this repo
+#
+# 2. Label gate
+#    - Add the "sandbox-sync" label to any PR to promote it to seed
+#    - Seed's sync-pr.yml then auto-fans out to all sandbox orgs
+#    - Removing the label does NOT close seed/sandbox PRs (manual close if needed)
+#
+# 3. Manual dispatch
+#    - Provide a PR number to re-promote a specific PR
+#    - Leave blank to re-promote all open PRs that have the sandbox-sync label
+#
+# =============================================================================
+
+name: Promote labeled PRs to seed
+
+on:
+  pull_request:
+    types: [labeled, synchronize, reopened, edited]
+  workflow_dispatch:
+    inputs:
+      pr_number:
+        description: PR number to promote (blank = all open sandbox-sync labeled PRs)
+        required: false
+        default: ''
+
+jobs:
+  promote-pr:
+    name: Promote PR → cielara-sandbox-seed/contoso-payment
+    if: >
+      github.event_name == 'workflow_dispatch' ||
+      contains(github.event.pull_request.labels.*.name, 'sandbox-sync')
+    runs-on: ubuntu-latest
+    concurrency:
+      group: seed-pr-promote-${{ github.event.pull_request.number || github.event.inputs.pr_number || 'bulk' }}
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      pull-requests: read
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Generate GitHub App token
+        id: app-token
+        uses: actions/create-github-app-token@v1
+        with:
+          app-id: ${{ secrets.APP_ID }}
+          private-key: ${{ secrets.APP_PRIVATE_KEY }}
+          owner: cielara-sandbox-seed
+          repositories: contoso-payment
+
+      - name: Promote PR(s) to seed
+        env:
+          TOKEN: ${{ steps.app-token.outputs.token }}
+          GITHUB_TOKEN: ${{ github.token }}
+          TARGET: cielara-sandbox-seed/contoso-payment
+          PR_NUMBER_INPUT: ${{ github.event.inputs.pr_number }}
+          EVENT_PR_NUMBER: ${{ github.event.pull_request.number }}
+          EVENT_PR_BRANCH: ${{ github.event.pull_request.head.ref }}
+          EVENT_PR_TITLE: ${{ github.event.pull_request.title }}
+          EVENT_PR_BODY: ${{ github.event.pull_request.body }}
+        run: |
+          git config --global user.email "github-actions[bot]@users.noreply.github.com"
+          git config --global user.name "github-actions[bot]"
+
+          SOURCE_DIR="$(pwd)"
+          git clone "https://x-access-token:${TOKEN}@github.com/${TARGET}.git" target-repo
+
+          promote_pr() {
+            local NUM="$1" BRANCH="$2" TITLE="$3" BODY="$4"
+
+            cd "${SOURCE_DIR}"
+            git fetch origin "${BRANCH}" 2>/dev/null || {
+              echo "  [SKIP] PR #${NUM}: branch '${BRANCH}' not found"
+              return 0
+            }
+
+            git fetch origin main
+            MERGE_BASE=$(git merge-base origin/main "origin/${BRANCH}")
+            git diff "${MERGE_BASE}" "origin/${BRANCH}" \
+              -- ':!.github/workflows/**' ':!README.md' ':!.gitignore' ':!**/ci.tfvars' ':!**/backend.tf' \
+              > /tmp/pr-${NUM}.patch
+
+            if [ ! -s /tmp/pr-${NUM}.patch ]; then
+              echo "  [SKIP] PR #${NUM}: empty diff"
+              return 0
+            fi
+
+            cd "${SOURCE_DIR}/target-repo"
+            git checkout -B "${BRANCH}" origin/main
+
+            # Rewrite contoso-common URL in patch before applying so context lines match seed's state
+            sed -i 's|github\.com/xfabric-sec/contoso-common|github.com/cielara-sandbox-seed/contoso-common|g' \
+              /tmp/pr-${NUM}.patch
+
+            if ! git apply /tmp/pr-${NUM}.patch --whitespace=nowarn; then
+              echo "  [FAIL] PR #${NUM}: patch did not apply cleanly"
+              git checkout -B _reset origin/main
+              return 1
+            fi
+
+            # Catch any remaining xfabric-sec references not covered by the patch diff
+            command find . -name '*.tf' -not -path './.git/*' -exec \
+              sed -i 's|github\.com/xfabric-sec/contoso-common|github.com/cielara-sandbox-seed/contoso-common|g' {} +
+
+            git add -A
+            git diff --staged --quiet && { echo "  [SKIP] PR #${NUM}: no changes after patch"; return 0; }
+
+            if ! git commit -m "${TITLE}"; then
+              echo "  [FAIL] PR #${NUM}: git commit failed"
+              return 1
+            fi
+
+            if ! git push origin "${BRANCH}" --force; then
+              echo "  [FAIL] PR #${NUM}: git push failed"
+              return 1
+            fi
+
+            EXISTING=$(GH_TOKEN="${TOKEN}" gh pr list \
+              --repo "${TARGET}" --head "${BRANCH}" --json number -q '.[0].number')
+
+            if [ -z "${EXISTING}" ]; then
+              FULL_BODY="Promoted from [${GITHUB_REPOSITORY}#${NUM}](https://github.com/${GITHUB_REPOSITORY}/pull/${NUM})"$'\n\n'"${BODY}"
+              if ! GH_TOKEN="${TOKEN}" gh pr create \
+                --repo "${TARGET}" --title "${TITLE}" \
+                --body "${FULL_BODY}" --head "${BRANCH}" --base main; then
+                echo "  [FAIL] PR #${NUM}: seed PR creation failed"
+                return 1
+              fi
+              echo "  [OK] PR #${NUM}: promoted → seed PR created"
+            else
+              echo "  [OK] PR #${NUM}: branch updated (seed PR #${EXISTING} exists)"
+            fi
+          }
+
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            promote_pr "${EVENT_PR_NUMBER}" "${EVENT_PR_BRANCH}" "${EVENT_PR_TITLE}" "${EVENT_PR_BODY}"
+          elif [ -n "${PR_NUMBER_INPUT}" ]; then
+            PR_JSON=$(gh pr view "${PR_NUMBER_INPUT}" \
+              --repo "${GITHUB_REPOSITORY}" --json number,title,headRefName,body)
+            promote_pr \
+              "$(echo "${PR_JSON}" | jq -r '.number')" \
+              "$(echo "${PR_JSON}" | jq -r '.headRefName')" \
+              "$(echo "${PR_JSON}" | jq -r '.title')" \
+              "$(echo "${PR_JSON}" | jq -r '.body // ""')"
+          else
+            PRS_JSON=$(gh pr list \
+              --repo "${GITHUB_REPOSITORY}" \
+              --state open --limit 100 --label sandbox-sync \
+              --json number,title,headRefName,body)
+
+            COUNT=$(echo "${PRS_JSON}" | jq length)
+            echo "Found ${COUNT} sandbox-sync labeled PR(s) to promote"
+            [ "${COUNT}" -eq 0 ] && exit 0
+
+            FAILED=0
+            while IFS= read -r pr; do
+              NUM=$(echo "${pr}" | jq -r '.number')
+              BRANCH=$(echo "${pr}" | jq -r '.headRefName')
+              TITLE=$(echo "${pr}" | jq -r '.title')
+              BODY=$(echo "${pr}" | jq -r '.body // ""')
+              echo "--- PR #${NUM}: ${TITLE}"
+              promote_pr "${NUM}" "${BRANCH}" "${TITLE}" "${BODY}" || FAILED=$((FAILED + 1))
+            done < <(echo "${PRS_JSON}" | jq -c '.[]')
+
+            echo "=== Done: $((COUNT - FAILED)) succeeded, ${FAILED} failed ==="
+            [ "${FAILED}" -eq 0 ] || exit 1
+          fi

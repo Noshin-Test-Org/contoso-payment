@@ -1,0 +1,86 @@
+# =============================================================================
+# Promote Code to Seed Org
+# =============================================================================
+#
+# SETUP GUIDE
+# -----------
+# 1. GitHub App
+#    - App must be installed on cielara-sandbox-seed org
+#    - Secrets APP_ID and APP_PRIVATE_KEY must exist in this repo
+#
+# 2. When to run
+#    - After validating changes on main are ready for customer sandboxes
+#    - Manual trigger only — prevents broken changes auto-propagating downstream
+#
+# 3. What gets promoted
+#    - All content except: .github/workflows, README.md, .gitignore,
+#      ci.tfvars, backend.tf
+#    - Terraform module sources referencing xfabric-sec/contoso-common are
+#      rewritten to cielara-sandbox-seed/contoso-common automatically
+#
+# =============================================================================
+
+name: Promote code to seed
+
+on:
+  workflow_dispatch:
+
+jobs:
+  promote:
+    name: Promote main → cielara-sandbox-seed/contoso-payment
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Generate GitHub App token
+        id: app-token
+        uses: actions/create-github-app-token@v1
+        with:
+          app-id: ${{ secrets.APP_ID }}
+          private-key: ${{ secrets.APP_PRIVATE_KEY }}
+          owner: cielara-sandbox-seed
+          repositories: contoso-payment
+
+      - name: Promote to seed
+        env:
+          TOKEN: ${{ steps.app-token.outputs.token }}
+        run: |
+          if [ "${GITHUB_REF}" != "refs/heads/main" ]; then
+            echo "Must be dispatched from main (got ${GITHUB_REF})"
+            exit 1
+          fi
+
+          git config --global user.email "github-actions[bot]@users.noreply.github.com"
+          git config --global user.name "github-actions[bot]"
+
+          git clone "https://x-access-token:${TOKEN}@github.com/cielara-sandbox-seed/contoso-payment.git" target-repo
+
+          rsync -a --delete \
+            --exclude='.git' \
+            --exclude='.github/workflows' \
+            --exclude='README.md' \
+            --exclude='.gitignore' \
+            --exclude='ci.tfvars' \
+            --exclude='backend.tf' \
+            --exclude='target-repo' \
+            ./ target-repo/ || [ $? -eq 24 ]
+
+          # Rewrite contoso-common module source to point to seed org
+          find target-repo/terraform -name '*.tf' -exec \
+            sed -i 's|github\.com/xfabric-sec/contoso-common|github.com/cielara-sandbox-seed/contoso-common|g' {} +
+
+          cd target-repo
+          git add -A
+
+          if git diff --staged --quiet; then
+            echo "No changes to promote"
+            exit 0
+          fi
+
+          git commit -m "chore: promote from xfabric-sec (${{ github.sha }})"
+          git push

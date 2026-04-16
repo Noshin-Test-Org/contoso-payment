@@ -94,7 +94,7 @@ TARGET="${ORG}/${REPO_NAME}"
 DB_PASSWORD="${ORG}-${REPO_NAME}"
 BUCKET="contoso-payment-tfstate-${GCP_PROJECT}"
 GCP_REGION="us-central1"
-SOURCE_REPO="xfabric-sec/terraform-rca-e2e"
+SEED_REPO="cielara-sandbox-seed/contoso-payment"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SOURCE_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
 SA_NAME="contoso-payment-gh-actions"
@@ -522,22 +522,22 @@ gh secret set DB_PASSWORD     --body "${DB_PASSWORD}" --repo "${TARGET}"
 op read "${OP_PRIVATE_KEY_REF}" | gh secret set APP_PRIVATE_KEY --repo "${TARGET}"
 ok "Secrets set: GCP_PROJECT_ID, GCP_SA_KEY, DB_PASSWORD, APP_PRIVATE_KEY"
 
-# --- Step 7: Add to sync workflows in source repo ----------------------------
+# --- Step 7: Add to sync workflows in seed repo ----------------------------
 
-step "[6/8] Adding ${TARGET} to sync workflows in ${SOURCE_REPO}..."
+step "[6/8] Adding ${TARGET} to sync workflows in ${SEED_REPO}..."
 
 BRANCH="feat/add-sandbox-${ORG}"
-git -C "${SOURCE_DIR}" config user.email "github-actions[bot]@users.noreply.github.com"
-git -C "${SOURCE_DIR}" config user.name "github-actions[bot]"
-git -C "${SOURCE_DIR}" checkout main
-git -C "${SOURCE_DIR}" pull
-git -C "${SOURCE_DIR}" checkout -B "${BRANCH}"
+SEED_TMPDIR=$(mktemp -d)
+trap 'rm -rf "${SEED_TMPDIR}"' EXIT
+git clone "https://x-access-token:$(gh auth token)@github.com/${SEED_REPO}.git" "${SEED_TMPDIR}/seed-repo"
+git -C "${SEED_TMPDIR}/seed-repo" config user.email "github-actions[bot]@users.noreply.github.com"
+git -C "${SEED_TMPDIR}/seed-repo" config user.name "github-actions[bot]"
+git -C "${SEED_TMPDIR}/seed-repo" checkout -B "${BRANCH}"
 
 for workflow in sync-code.yml sync-pr.yml; do
-  FILE="${SOURCE_DIR}/.github/workflows/${workflow}"
-  # Append new matrix entry before the last occurrence of the closing pattern
+  FILE="${SEED_TMPDIR}/seed-repo/.github/workflows/${workflow}"
   python3 - "${FILE}" "${ORG}" "${TARGET}" <<'PYEOF'
-import sys, re
+import sys
 
 file_path, org, target = sys.argv[1], sys.argv[2], sys.argv[3]
 
@@ -549,7 +549,6 @@ new_entry = f"          - target: {target}\n            target_org: {org}\n"
 if target in content:
     print(f"  {file_path}: already contains {target}, skipping")
 else:
-    # Insert before the closing of the matrix include block (before 'steps:')
     content = content.replace(
         "    steps:",
         f"{new_entry}\n    steps:",
@@ -561,24 +560,24 @@ else:
 PYEOF
 done
 
-git -C "${SOURCE_DIR}" add .github/workflows/sync-code.yml .github/workflows/sync-pr.yml
-if git -C "${SOURCE_DIR}" diff --cached --quiet; then
+git -C "${SEED_TMPDIR}/seed-repo" add .github/workflows/sync-code.yml .github/workflows/sync-pr.yml
+if git -C "${SEED_TMPDIR}/seed-repo" diff --cached --quiet; then
   skip "Sync workflows already up to date"
-  git -C "${SOURCE_DIR}" checkout main
 else
-  git -C "${SOURCE_DIR}" commit -m "feat: add ${ORG} to sync workflows"
-  git -C "${SOURCE_DIR}" push -u origin "${BRANCH}"
-  ok "Workflows updated and pushed"
+  git -C "${SEED_TMPDIR}/seed-repo" commit -m "feat: add ${ORG} to sync workflows"
+  git -C "${SEED_TMPDIR}/seed-repo" push -u origin "${BRANCH}"
+  ok "Workflows updated and pushed to seed"
 
-  step "[7/8] Opening PR in ${SOURCE_REPO}..."
+  step "[7/8] Opening PR in ${SEED_REPO}..."
   gh pr create \
-    --repo "${SOURCE_REPO}" \
+    --repo "${SEED_REPO}" \
     --title "feat: add ${ORG} to sync workflows" \
-    --body "Adds \`${TARGET}\` to sync-code and sync-pr matrix. Merging this will trigger the initial code sync." \
+    --body "Adds \`${TARGET}\` to seed sync-code and sync-pr matrix. Merging this will trigger the initial code sync to ${ORG}." \
     --head "${BRANCH}" \
     --base main
-  ok "PR created"
+  ok "PR created in seed repo"
 fi
+rm -rf "${SEED_TMPDIR}"
 
 # --- Step 8: Done -------------------------------------------------------------
 
@@ -598,8 +597,8 @@ echo -e "  ${CYAN}2.${RESET} Enable read/write workflow permissions on ${ORG}:"
 echo -e "     ${DIM}https://github.com/organizations/${ORG}/settings/actions${RESET}"
 echo -e "     ${DIM}→ Workflow permissions → Read and write permissions${RESET}"
 echo ""
-echo -e "  ${CYAN}3.${RESET} Review and merge the PR in ${SOURCE_REPO}"
-echo -e "     ${DIM}(triggers initial code sync → deploy to ${GCP_PROJECT})${RESET}"
+echo -e "  ${CYAN}3.${RESET} Review and merge the PR in ${SEED_REPO}"
+echo -e "     ${DIM}(triggers initial code sync from seed → deploy to ${GCP_PROJECT})${RESET}"
 echo ""
 echo -e "  ${CYAN}4.${RESET} After first deploy succeeds, the app image is in Artifact Registry:"
 echo -e "     ${DIM}us-central1-docker.pkg.dev/${GCP_PROJECT}/contoso-payment/app${RESET}"
