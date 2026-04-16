@@ -11,7 +11,7 @@ terraform {
     }
     kubernetes = {
       source  = "hashicorp/kubernetes"
-      version = "~> 2.29"
+      version = "~> 3.0"
     }
     helm = {
       source  = "hashicorp/helm"

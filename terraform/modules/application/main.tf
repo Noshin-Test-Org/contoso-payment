@@ -3,7 +3,7 @@ terraform {
   required_providers {
     kubernetes = {
       source  = "hashicorp/kubernetes"
-      version = "~> 2.29"
+      version = "~> 3.0"
     }
   }
 }
@@ -323,7 +323,10 @@ resource "kubernetes_manifest" "payment_egress_policy" {
               { ipBlock = { cidr = "172.16.0.0/12" } },
               { ipBlock = { cidr = "192.168.0.0/16" } },
             ]
-            ports = [{ port = 3307, protocol = "TCP" }]
+            ports = [
+              { port = 3307, protocol = "TCP" },
+              { port = 443, protocol = "TCP" },
+            ]
           },
           # Allow GKE metadata server for Workload Identity token acquisition.
           # GKE's iptables DNAT rewrites 169.254.169.254:80 to 169.254.169.252:988
@@ -356,6 +359,103 @@ resource "kubernetes_manifest" "payment_egress_policy" {
 
   depends_on = [
     kubernetes_deployment.app
+  ]
+}
+
+# Nightly payment reconciliation CronJob (Postgres vs Spanner consistency check).
+# Only created for the web deployment to avoid duplicate CronJobs from worker module.
+resource "kubernetes_cron_job_v1" "reconciliation" {
+  count = var.enable_k8s && var.app_mode == "web" ? 1 : 0
+  metadata {
+    name      = "${var.app_name}-reconcile"
+    namespace = var.namespace
+    labels    = merge(var.labels, { app = "${var.app_name}-reconcile" })
+  }
+  spec {
+    schedule                      = "0 2 * * *"
+    timezone                      = "Etc/UTC"
+    concurrency_policy            = "Forbid"
+    successful_jobs_history_limit = 3
+    failed_jobs_history_limit     = 3
+    job_template {
+      metadata {
+        labels = merge(var.labels, { app = "${var.app_name}-reconcile" })
+      }
+      spec {
+        backoff_limit = 2
+        template {
+          metadata {
+            labels = merge(var.labels, { app = "${var.app_name}-reconcile" })
+          }
+          spec {
+            service_account_name = var.service_account_name
+            restart_policy       = "OnFailure"
+            init_container {
+              name           = "cloud-sql-proxy"
+              restart_policy = "Always"
+              image          = "gcr.io/cloud-sql-connectors/cloud-sql-proxy:2.8.0"
+              args           = ["--private-ip=true", "--structured-logs", "--port=5432", var.db_env.connection_name]
+              security_context {
+                run_as_non_root = true
+                run_as_user     = 65532
+              }
+              resources {
+                limits   = { cpu = "100m", memory = "64Mi" }
+                requests = { cpu = "25m", memory = "32Mi" }
+              }
+            }
+            container {
+              name              = "reconcile"
+              image             = var.app_image
+              image_pull_policy = "Always"
+              args              = ["--app-mode=reconcile"]
+              env_from {
+                config_map_ref { name = kubernetes_config_map.app_env[0].metadata[0].name }
+              }
+              env_from {
+                secret_ref { name = kubernetes_secret.app_secrets[0].metadata[0].name }
+              }
+              env {
+                name = "POD_NAMESPACE"
+                value_from {
+                  field_ref {
+                    field_path = "metadata.namespace"
+                  }
+                }
+              }
+              env {
+                name  = "GOOGLE_APPLICATION_CREDENTIALS"
+                value = "/var/secrets/google/key.json"
+              }
+              resources {
+                limits   = { cpu = "200m", memory = "256Mi" }
+                requests = { cpu = "50m", memory = "96Mi" }
+              }
+              volume_mount {
+                name       = "google-key"
+                mount_path = "/var/secrets/google"
+                read_only  = true
+              }
+            }
+            volume {
+              name = "google-key"
+              secret {
+                secret_name = kubernetes_secret.app_secrets[0].metadata[0].name
+                items {
+                  key  = "google-application-credentials"
+                  path = "key.json"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+
+  depends_on = [
+    kubernetes_config_map.app_env,
+    kubernetes_secret.app_secrets
   ]
 }
 

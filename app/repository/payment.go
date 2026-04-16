@@ -231,3 +231,57 @@ func (r *PaymentRepository) List(limit, offset int) ([]*common.Payment, error) {
 
 	return payments, nil
 }
+
+// ListAll retrieves all payments ordered by id, used for batch reconciliation
+func (r *PaymentRepository) ListAll() ([]*common.Payment, error) {
+	query := `
+		SELECT id, amount, currency, status, processor_response, metadata, gcs_file_reference, created_at, updated_at
+		FROM payments
+		ORDER BY id ASC`
+
+	rows, err := r.db.Query(query)
+	if err != nil {
+		return nil, common.NewDatabaseError("failed to list all payments", err.Error())
+	}
+	defer func(rows *sql.Rows) {
+		_ = rows.Close()
+	}(rows)
+
+	var payments []*common.Payment
+
+	for rows.Next() {
+		var payment common.Payment
+		var processorResponseJSON, metadataJSON []byte
+		var gcsFileReference sql.NullString
+
+		err := rows.Scan(
+			&payment.ID,
+			&payment.Amount,
+			&payment.Currency,
+			&payment.Status,
+			&processorResponseJSON,
+			&metadataJSON,
+			&gcsFileReference,
+			&payment.CreatedAt,
+			&payment.UpdatedAt,
+		)
+
+		if err != nil {
+			return nil, common.NewDatabaseError("failed to scan payment", err.Error())
+		}
+
+		r.setGCSFileReference(&payment, gcsFileReference)
+
+		if err := r.unmarshalJSON(&payment, processorResponseJSON, metadataJSON); err != nil {
+			return nil, err
+		}
+
+		payments = append(payments, &payment)
+	}
+
+	if err := rows.Err(); err != nil {
+		return nil, common.NewDatabaseError("failed to iterate payments", err.Error())
+	}
+
+	return payments, nil
+}

@@ -24,6 +24,7 @@ type Config struct {
 	ServiceName        string
 	NumWorkerObjects   int    // number of Worker objects to create in worker mode
 	ContosoCommonURL   string // base URL for the contoso-common service
+	PodNamespace       string
 }
 
 type ServerConfig struct {
@@ -192,6 +193,7 @@ func Load() *Config {
 		ServiceName:      os.Getenv("SERVICE_NAME"),
 		NumWorkerObjects: getEnvIntDefault("NUM_WORKER_OBJECTS", 0),
 		ContosoCommonURL: os.Getenv("CONTOSO_COMMON_URL"),
+		PodNamespace:     os.Getenv("POD_NAMESPACE"),
 	}
 
 	// Validate mandatory fields

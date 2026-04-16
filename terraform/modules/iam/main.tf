@@ -7,7 +7,7 @@ terraform {
     }
     kubernetes = {
       source  = "hashicorp/kubernetes"
-      version = "~> 2.29"
+      version = "~> 3.0"
     }
   }
 }
@@ -119,6 +119,50 @@ resource "google_service_account_iam_member" "workload_identity_bind" {
     google_service_account.app_gsa,
     kubernetes_service_account.app_ksa
   ]
+}
+
+# K8s RBAC Role for in-cluster monitoring of reconciliation CronJob/Job/Pod status
+resource "kubernetes_role" "app_k8s_reader" {
+  count = var.enable_k8s ? 1 : 0
+  metadata {
+    name      = "${var.kubernetes_service_account_name}-k8s-reader"
+    namespace = var.namespace
+  }
+  rule {
+    api_groups = ["batch"]
+    resources  = ["cronjobs"]
+    verbs      = ["get"]
+  }
+  rule {
+    api_groups = ["batch"]
+    resources  = ["jobs"]
+    verbs      = ["get", "list"]
+  }
+  rule {
+    api_groups = [""]
+    resources  = ["pods"]
+    verbs      = ["get", "list"]
+  }
+
+  depends_on = [kubernetes_namespace.app]
+}
+
+resource "kubernetes_role_binding" "app_k8s_reader" {
+  count = var.enable_k8s ? 1 : 0
+  metadata {
+    name      = "${var.kubernetes_service_account_name}-k8s-reader"
+    namespace = var.namespace
+  }
+  role_ref {
+    api_group = "rbac.authorization.k8s.io"
+    kind      = "Role"
+    name      = kubernetes_role.app_k8s_reader[0].metadata[0].name
+  }
+  subject {
+    kind      = "ServiceAccount"
+    name      = kubernetes_service_account.app_ksa[0].metadata[0].name
+    namespace = var.namespace
+  }
 }
 
 # Service Account Key for application authentication

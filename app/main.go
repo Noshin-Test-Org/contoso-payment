@@ -27,8 +27,8 @@ func main() {
 	appMode := flag.String("app-mode", "web", "Application mode: web or worker")
 	flag.Parse()
 
-	if *appMode != "web" && *appMode != "worker" {
-		panic(fmt.Sprintf("invalid --app-mode %q: must be 'web' or 'worker'", *appMode))
+	if *appMode != "web" && *appMode != "worker" && *appMode != "reconcile" {
+		panic(fmt.Sprintf("invalid --app-mode %q: must be 'web', 'worker', or 'reconcile'", *appMode))
 	}
 
 	logging.Info("startup", fmt.Sprintf("Starting contoso-payment service with app_mode: %s", *appMode), nil)
@@ -74,6 +74,8 @@ func main() {
 		runWeb(cfg)
 	case "worker":
 		runWorker(cfg)
+	case "reconcile":
+		runReconcile(cfg)
 	}
 }
 
@@ -334,6 +336,24 @@ func runWeb(cfg *config.Config) {
 		logging.Info("sardine", "Sardine not configured, fraud screening will not be available", nil)
 	}
 
+	// Initialize K8s reconciliation monitor (optional, only works in-cluster)
+	var reconciliationMonitor *service.K8sReconciliationMonitor
+	if cfg.PodNamespace != "" {
+		cronJobName := cfg.ServiceName + "-reconcile"
+		var err error
+		reconciliationMonitor, err = service.NewK8sReconciliationMonitor(cfg.PodNamespace, cronJobName)
+		if err != nil {
+			logging.ErrorWithDetails("k8s_monitor", "K8s reconciliation monitor not available", err.Error(), nil)
+		} else {
+			logging.Info("k8s_monitor", "K8s reconciliation monitor initialized", map[string]any{
+				"namespace":    cfg.PodNamespace,
+				"cronjob_name": cronJobName,
+			})
+		}
+	} else {
+		logging.Info("k8s_monitor", "POD_NAMESPACE not set, reconciliation monitor disabled", nil)
+	}
+
 	logging.Info("service", "Initializing payment service", nil)
 	paymentService := service.NewPaymentService(paymentRepo, processor, gcsService, azureBlobService, pubsubService, bigtableService, spannerService, kmsService, sardineService, cfg.ServiceName)
 
@@ -372,6 +392,7 @@ func runWeb(cfg *config.Config) {
 	logging.Info("handler", "Initializing payment HTTP handlers", nil)
 	paymentHandler := handler.NewPaymentHandler(paymentService)
 	commonGCSHandler := handler.NewCommonGCSHandler(commonGCSService)
+	adminHandler := handler.NewAdminHandler(reconciliationMonitor)
 
 	// Setup router
 	logging.Info("router", "Setting up HTTP router and middleware", nil)
@@ -395,6 +416,7 @@ func runWeb(cfg *config.Config) {
 	router.Get("/payments/{id}/verify", paymentHandler.VerifyPayment)
 	router.Get("/payments", paymentHandler.ListPayments)
 	router.Get("/common-objects", commonGCSHandler.ListObjects)
+	router.Get("/admin/reconciliation-status", adminHandler.GetReconciliationStatus)
 
 	addr := ":" + cfg.Server.Port
 	logging.Info("server", "Payment service ready", map[string]any{
@@ -405,6 +427,7 @@ func runWeb(cfg *config.Config) {
 			"GET /payments/{id} - Get payment details",
 			"GET /payments/{id}/verify - Cross-store payment verification",
 			"GET /common-objects - List objects in contoso-common GCS bucket",
+			"GET /admin/reconciliation-status - Reconciliation CronJob status",
 			"GET /healthz - Health check",
 			"GET /metrics - Prometheus metrics",
 		},
@@ -499,6 +522,46 @@ func runWorker(cfg *config.Config) {
 
 		time.Sleep(time.Duration(sleepMs) * time.Millisecond)
 	}
+}
+
+func runReconcile(cfg *config.Config) {
+	logging.Info("reconcile", "Starting reconciliation mode", nil)
+
+	db := mustInitDB(cfg)
+	defer func() {
+		logging.Info("database", "Closing database connection", nil)
+		_ = db.Close()
+	}()
+
+	paymentRepo := repository.NewPaymentRepository(db)
+
+	if !cfg.Spanner.Enabled {
+		logging.FatalWithDetails("reconcile", "Spanner must be enabled for reconciliation", "", nil)
+	}
+
+	spannerService, err := service.NewSpannerService(context.Background(), &cfg.Spanner)
+	if err != nil {
+		logging.FatalWithDetails("reconcile", "Failed to initialize Spanner service", err.Error(), nil)
+	}
+	defer func() {
+		_ = spannerService.Close()
+	}()
+
+	if err := spannerService.TestConnection(context.Background()); err != nil {
+		logging.FatalWithDetails("reconcile", "Spanner connection test failed", err.Error(), nil)
+	}
+
+	result, err := service.RunReconciliation(context.Background(), paymentRepo, spannerService)
+	if err != nil {
+		logging.FatalWithDetails("reconcile", "Reconciliation failed", err.Error(), nil)
+	}
+
+	logging.Info("reconcile", "Reconciliation completed", map[string]any{
+		"total":              result.TotalPayments,
+		"matched":            result.Matched,
+		"mismatched":         result.Mismatched,
+		"missing_in_spanner": result.MissingInSpanner,
+	})
 }
 
 func mustInitDB(cfg *config.Config) *sql.DB {
