@@ -18,7 +18,7 @@
 #   - op signin --account xfabricsecurityinc  (1Password CLI authenticated)
 #   - Read access to vault ictqjbhdfjsbijl7x3l3fhcx6m in 1Password
 #   - Admin access on both xfabric-sec org and the new sandbox org
-#   - cielara-sync-bot GitHub App installed on xfabric-sec and new sandbox org
+#   - cielara-sync-bot GitHub App installed on cielara-sandbox-seed and the new sandbox org
 # =============================================================================
 
 set -euo pipefail
@@ -425,17 +425,18 @@ jobs:
             gcloud storage buckets update "$BUCKET" --versioning
           fi
 
-      - name: Generate GitHub App token for Terraform modules
+      - name: Generate GitHub App token for seed modules
         id: app-token
         uses: actions/create-github-app-token@v1
         with:
           app-id: 3227433
           private-key: ${{ secrets.APP_PRIVATE_KEY }}
-          owner: xfabric-sec
+          owner: cielara-sandbox-seed
+          repositories: contoso-common
 
       - name: Configure git credentials for Terraform modules
         run: |
-          git config --global url."https://x-access-token:${{ steps.app-token.outputs.token }}@github.com/".insteadOf "https://github.com/"
+          git config --global url."https://x-access-token:${{ steps.app-token.outputs.token }}@github.com/cielara-sandbox-seed/".insteadOf "https://github.com/cielara-sandbox-seed/"
 
       - name: Setup Terraform
         uses: hashicorp/setup-terraform@v3
@@ -491,10 +492,13 @@ DEPLOY_YML="${TMPDIR}/repo/.github/workflows/deploy.yml"
 for needle in \
   "Configure Docker for Artifact Registry" \
   "Derive image tag" \
-  "Generate GitHub App token for Terraform modules" \
+  "Generate GitHub App token for seed modules" \
+  "owner: cielara-sandbox-seed" \
+  "repositories: contoso-common" \
+  "github.com/cielara-sandbox-seed/\".insteadOf \"https://github.com/cielara-sandbox-seed/" \
   "Configure git credentials for Terraform modules"; do
   if ! grep -qF "${needle}" "${DEPLOY_YML}"; then
-    err "Generated deploy.yml missing required step: ${needle}"
+    err "Generated deploy.yml missing required auth config: ${needle}"
     exit 1
   fi
 done
