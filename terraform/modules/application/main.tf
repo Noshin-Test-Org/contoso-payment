@@ -95,6 +95,7 @@ resource "kubernetes_config_map" "app_env" {
     KMS_KEYRING_NAME         = var.kms_env.keyring_name
     KMS_CRYPTO_KEY_NAME      = var.kms_env.crypto_key_name
     NUM_WORKER_OBJECTS       = tostring(var.num_worker_objects)
+    SARDINE_BLOCK_THRESHOLD  = tostring(var.sardine_block_threshold)
   }
 }
 

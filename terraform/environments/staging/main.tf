@@ -135,8 +135,9 @@ module "application" {
   app_mode             = "web"
   service_name         = "${local.name_prefix}-app"
   service_account_name = module.iam[0].kubernetes_service_account_name
-  replicas             = 3
-  enable_k8s           = var.enable_k8s
+  replicas                = 3
+  enable_k8s              = var.enable_k8s
+  sardine_block_threshold = 75.0
 
   # Database environment - using generated values from Cloud SQL module
   db_env = {

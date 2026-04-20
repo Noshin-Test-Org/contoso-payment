@@ -187,7 +187,7 @@ func Load() *Config {
 		Sardine: SardineConfig{
 			APIKey:         os.Getenv("SARDINE_API_KEY"),
 			BaseURL:        getEnvDefault("SARDINE_BASE_URL", "https://api.sardine.ai"),
-			BlockThreshold: 75.0,
+			BlockThreshold: getEnvFloatDefault("SARDINE_BLOCK_THRESHOLD", 75.0),
 			Enabled:        os.Getenv("SARDINE_API_KEY") != "",
 		},
 		ServiceName:      os.Getenv("SERVICE_NAME"),
@@ -224,6 +224,15 @@ func getEnvDurationDefault(key string, defaultValue time.Duration) time.Duration
 	if value := os.Getenv(key); value != "" {
 		if duration, err := time.ParseDuration(value); err == nil {
 			return duration
+		}
+	}
+	return defaultValue
+}
+
+func getEnvFloatDefault(key string, defaultValue float64) float64 {
+	if value := os.Getenv(key); value != "" {
+		if f, err := strconv.ParseFloat(value, 64); err == nil {
+			return f
 		}
 	}
 	return defaultValue

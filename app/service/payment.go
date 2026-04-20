@@ -23,23 +23,25 @@ type PaymentService struct {
 	bigtable    *BigtableService
 	spanner     *SpannerService
 	kms         *KMSService
-	sardine     *SardineService
-	serviceName string
+	sardine        *SardineService
+	serviceName    string
+	blockThreshold float64
 }
 
 // NewPaymentService creates a new payment service
-func NewPaymentService(repo *repository.PaymentRepository, processor *PaymentProcessor, gcs *GCSService, azureBlob *AzureBlobService, pubsub *PubSubService, bigtable *BigtableService, spanner *SpannerService, kms *KMSService, sardine *SardineService, serviceName string) *PaymentService {
+func NewPaymentService(repo *repository.PaymentRepository, processor *PaymentProcessor, gcs *GCSService, azureBlob *AzureBlobService, pubsub *PubSubService, bigtable *BigtableService, spanner *SpannerService, kms *KMSService, sardine *SardineService, serviceName string, blockThreshold float64) *PaymentService {
 	return &PaymentService{
-		repo:        repo,
-		processor:   processor,
-		gcs:         gcs,
-		azureBlob:   azureBlob,
-		pubsub:      pubsub,
-		bigtable:    bigtable,
-		spanner:     spanner,
-		kms:         kms,
-		sardine:     sardine,
-		serviceName: serviceName,
+		repo:           repo,
+		processor:      processor,
+		gcs:            gcs,
+		azureBlob:      azureBlob,
+		pubsub:         pubsub,
+		bigtable:       bigtable,
+		spanner:        spanner,
+		kms:            kms,
+		sardine:        sardine,
+		serviceName:    serviceName,
+		blockThreshold: blockThreshold,
 	}
 }
 
@@ -75,7 +77,7 @@ func (s *PaymentService) ProcessPayment(ctx context.Context, req *common.Payment
 				"amount":   req.Amount,
 				"currency": req.Currency,
 			})
-		} else if fraudResp.Action == "block" {
+		} else if fraudResp.Action == "block" || fraudResp.Score >= s.blockThreshold {
 			logging.Warn("sardine", "Payment blocked by fraud detection", map[string]any{
 				"risk_level": fraudResp.RiskLevel,
 				"score":      fraudResp.Score,

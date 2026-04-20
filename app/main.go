@@ -355,7 +355,7 @@ func runWeb(cfg *config.Config) {
 	}
 
 	logging.Info("service", "Initializing payment service", nil)
-	paymentService := service.NewPaymentService(paymentRepo, processor, gcsService, azureBlobService, pubsubService, bigtableService, spannerService, kmsService, sardineService, cfg.ServiceName)
+	paymentService := service.NewPaymentService(paymentRepo, processor, gcsService, azureBlobService, pubsubService, bigtableService, spannerService, kmsService, sardineService, cfg.ServiceName, cfg.Sardine.BlockThreshold)
 
 	defer func() {
 		if commonGCSService != nil {

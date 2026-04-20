@@ -170,6 +170,12 @@ variable "num_worker_objects" {
   default     = 0
 }
 
+variable "sardine_block_threshold" {
+  type        = number
+  description = "Sardine fraud score threshold (0-100) above which payments are blocked"
+  default     = 75.0
+}
+
 variable "contoso_common_url" {
   type        = string
   description = "Base URL for the contoso-common service (CONTOSO_COMMON_URL)"
