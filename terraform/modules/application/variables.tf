@@ -182,6 +182,18 @@ variable "contoso_common_url" {
   default     = ""
 }
 
+variable "contoso_payment_url" {
+  type        = string
+  description = "Base URL for the contoso-payment app service (CONTOSO_PAYMENT_URL)"
+  default     = ""
+}
+
+variable "contoso_payment_app_label" {
+  type        = string
+  description = "Value of the 'app' label on contoso-payment app pods, used for podSelector egress rule on port 8080"
+  default     = ""
+}
+
 variable "contoso_common_ip" {
   type        = string
   description = "Internal LB IP of contoso-common, added to egress NetworkPolicy on port 80"

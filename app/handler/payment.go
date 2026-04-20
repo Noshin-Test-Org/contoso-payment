@@ -31,9 +31,13 @@ func NewPaymentHandler(paymentService *service.PaymentService) *PaymentHandler {
 // MakePayment handles POST /make-payment requests
 func (h *PaymentHandler) MakePayment(w http.ResponseWriter, r *http.Request) {
 	var statusCode int
+	start := time.Now()
 	defer func() {
-		if statusCode == 200 {
+		metrics.RecordRequestDuration(r.Method, "/make-payment", time.Since(start))
+		if statusCode >= 200 && statusCode < 300 {
 			metrics.RecordSuccessfulRequest()
+		} else if statusCode != 0 {
+			metrics.RecordFailedRequest("/make-payment")
 		}
 	}()
 
@@ -100,9 +104,13 @@ func (h *PaymentHandler) MakePayment(w http.ResponseWriter, r *http.Request) {
 // GetPayment handles GET /payments/{id} requests
 func (h *PaymentHandler) GetPayment(w http.ResponseWriter, r *http.Request) {
 	var statusCode int
+	start := time.Now()
 	defer func() {
-		if statusCode == 200 {
+		metrics.RecordRequestDuration(r.Method, "/payments/{id}", time.Since(start))
+		if statusCode >= 200 && statusCode < 300 {
 			metrics.RecordSuccessfulRequest()
+		} else if statusCode != 0 {
+			metrics.RecordFailedRequest("/payments/{id}")
 		}
 	}()
 
@@ -141,9 +149,13 @@ func (h *PaymentHandler) GetPayment(w http.ResponseWriter, r *http.Request) {
 // ListPayments handles GET /payments requests - only returns database results
 func (h *PaymentHandler) ListPayments(w http.ResponseWriter, r *http.Request) {
 	var statusCode int
+	start := time.Now()
 	defer func() {
-		if statusCode == 200 {
+		metrics.RecordRequestDuration(r.Method, "/payments", time.Since(start))
+		if statusCode >= 200 && statusCode < 300 {
 			metrics.RecordSuccessfulRequest()
+		} else if statusCode != 0 {
+			metrics.RecordFailedRequest("/payments")
 		}
 	}()
 
@@ -206,9 +218,13 @@ func (h *PaymentHandler) ListPayments(w http.ResponseWriter, r *http.Request) {
 // VerifyPayment handles GET /payments/{id}/verify requests
 func (h *PaymentHandler) VerifyPayment(w http.ResponseWriter, r *http.Request) {
 	var statusCode int
+	start := time.Now()
 	defer func() {
-		if statusCode == 200 {
+		metrics.RecordRequestDuration(r.Method, "/payments/{id}/verify", time.Since(start))
+		if statusCode >= 200 && statusCode < 300 {
 			metrics.RecordSuccessfulRequest()
+		} else if statusCode != 0 {
+			metrics.RecordFailedRequest("/payments/{id}/verify")
 		}
 	}()
 

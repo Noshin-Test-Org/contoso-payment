@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"os"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/elastic/go-elasticsearch/v6"
@@ -42,11 +43,13 @@ type ESConfig struct {
 
 // Logger provides structured JSON logging for Elasticsearch
 type Logger struct {
-	serviceName string
-	podName     string
-	namespace   string
-	esClient    *elasticsearch.Client
-	esConfig    ESConfig
+	serviceName       string
+	podName           string
+	namespace         string
+	esClient          *elasticsearch.Client
+	esConfig          ESConfig
+	skipEsLog         atomic.Bool
+	esLogFailureCount atomic.Int32
 }
 
 // NewLogger creates a new structured logger without Elasticsearch
@@ -194,8 +197,8 @@ func (l *Logger) log(severity, component, message, remoteAddr, errorDetails stri
 	// Always output to stdout (for existing functionality and container logs)
 	fmt.Println(string(jsonData))
 
-	// Also send to Elasticsearch if client is available
-	if l.esClient != nil && l.esConfig.Enabled {
+	// Also send to Elasticsearch if client is available and not disabled due to failures
+	if l.esClient != nil && l.esConfig.Enabled && !l.skipEsLog.Load() {
 		l.sendToElasticsearch(entry)
 	}
 }
@@ -228,15 +231,25 @@ func (l *Logger) sendToElasticsearch(entry LogEntry) {
 	)
 
 	if err != nil {
-		// Log error but don't fail the main logging
-		fmt.Printf(`{"severity":"ERROR","message":"Failed to send log to Elasticsearch: %s","component":"logger"}%s`, err.Error(), "\n")
+		count := l.esLogFailureCount.Add(1)
+		if count > 5 {
+			l.skipEsLog.Store(true)
+			fmt.Printf(`{"severity":"WARN","message":"Elasticsearch logging disabled after %d failures, last error: %s","component":"logger"}%s`, count, err.Error(), "\n")
+		} else {
+			fmt.Printf(`{"severity":"ERROR","message":"Failed to send log to Elasticsearch: %s","component":"logger"}%s`, err.Error(), "\n")
+		}
 		return
 	}
 	defer res.Body.Close()
 
 	if res.IsError() {
-		// Log error but don't fail the main logging
-		fmt.Printf(`{"severity":"ERROR","message":"Elasticsearch returned error: %s","component":"logger"}%s`, res.Status(), "\n")
+		count := l.esLogFailureCount.Add(1)
+		if count > 5 {
+			l.skipEsLog.Store(true)
+			fmt.Printf(`{"severity":"WARN","message":"Elasticsearch logging disabled after %d failures, last status: %s","component":"logger"}%s`, count, res.Status(), "\n")
+		} else {
+			fmt.Printf(`{"severity":"ERROR","message":"Elasticsearch returned error: %s","component":"logger"}%s`, res.Status(), "\n")
+		}
 	}
 }
 

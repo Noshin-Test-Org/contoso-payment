@@ -235,6 +235,8 @@ module "worker_application" {
   enable_k8s           = var.enable_k8s
   contoso_common_url   = data.terraform_remote_state.common.outputs.application_rest_endpoint
   contoso_common_ip    = trimprefix(data.terraform_remote_state.common.outputs.application_rest_endpoint, "http://")
+  contoso_payment_url       = "http://${local.name_prefix}-app.${var.app_name}"
+  contoso_payment_app_label = "${local.name_prefix}-app"
 
   # Same database config and pool_size as the main app
   db_env = {

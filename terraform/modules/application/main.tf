@@ -66,6 +66,7 @@ resource "kubernetes_config_map" "app_env" {
   data = {
     SERVICE_NAME             = var.service_name
     CONTOSO_COMMON_URL       = var.contoso_common_url
+    CONTOSO_PAYMENT_URL      = var.contoso_payment_url
     GCS_BUCKET_NAME          = var.gcs_env.bucket_name
     GCS_BUCKET_LOCATION      = var.gcs_env.bucket_location
     GCS_PROJECT_ID           = var.gcs_env.project_id
@@ -343,6 +344,15 @@ resource "kubernetes_manifest" "payment_egress_policy" {
           {
             to    = [{ ipBlock = { cidr = "${var.contoso_common_ip}/32" } }]
             ports = [{ port = 80, protocol = "TCP" }]
+          }
+        ] : [],
+        # Allow HTTP to contoso-payment app pods for REST calls (worker only).
+        # Uses podSelector instead of ipBlock because ClusterIP DNAT rewrites the
+        # destination before NetworkPolicy evaluation, making ipBlock rules ineffective.
+        var.contoso_payment_app_label != "" ? [
+          {
+            to    = [{ podSelector = { matchLabels = { app = var.contoso_payment_app_label } } }]
+            ports = [{ port = 8080, protocol = "TCP" }]
           }
         ] : [],
         # Elasticsearch (TLS) — same port as ELASTICSEARCH_* env (often 443).

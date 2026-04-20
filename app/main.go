@@ -88,6 +88,7 @@ func runWeb(cfg *config.Config) {
 			"pool_size": cfg.Database.PoolSize,
 		})
 	}
+	metrics.InitDBMetrics(db)
 	defer func() {
 		if db != nil {
 			logging.Info("database", "Closing database connection", nil)
@@ -480,6 +481,9 @@ func runWorker(cfg *config.Config) {
 	if cfg.ContosoCommonURL == "" {
 		logging.FatalWithDetails("worker", "CONTOSO_COMMON_URL is required in worker mode", "", nil)
 	}
+	if cfg.PaymentAppURL == "" {
+		logging.FatalWithDetails("worker", "CONTOSO_PAYMENT_URL is required in worker mode", "", nil)
+	}
 
 	// Health endpoint for liveness/readiness probes
 	go func() {
@@ -501,14 +505,23 @@ func runWorker(cfg *config.Config) {
 	memoryMiB := fetchFeatureFlagInt(cfg.ContosoCommonURL, "WorkerMemoryMiB")
 	sleepMs := fetchFeatureFlagInt(cfg.ContosoCommonURL, "WorkerSleepMs")
 	cpuIterations := fetchFeatureFlagInt(cfg.ContosoCommonURL, "WorkerCPUIterations")
+	restCallsPerIteration := fetchFeatureFlagInt(cfg.ContosoCommonURL, "WorkerRESTCallsPerIteration")
 
-	logging.Info("worker", fmt.Sprintf("Worker starting service=%s num_worker_objects=%d memory_mib=%d sleep_ms=%d cpu_iterations=%d", cfg.ServiceName, cfg.NumWorkerObjects, memoryMiB, sleepMs, cpuIterations), nil)
+	logging.Info("worker", fmt.Sprintf("Worker starting service=%s num_worker_objects=%d memory_mib=%d sleep_ms=%d cpu_iterations=%d rest_calls_per_iteration=%d", cfg.ServiceName, cfg.NumWorkerObjects, memoryMiB, sleepMs, cpuIterations, restCallsPerIteration), nil)
 
 	workers := make([]*service.Worker, cfg.NumWorkerObjects)
 	for i := range workers {
 		workers[i] = service.NewWorker(memoryMiB, sleepMs, cpuIterations)
 		logging.Info("worker", fmt.Sprintf("Worker #%d created", i), nil)
 	}
+
+	httpClient := &http.Client{Timeout: 2 * time.Second}
+	paymentsURL := cfg.PaymentAppURL + "/payments"
+
+	var restSuccessCount, restFailureCount int
+	var restLastErr error
+	restLogTicker := time.NewTicker(time.Minute)
+	defer restLogTicker.Stop()
 
 	for {
 		// Touch every worker's buffer on each heartbeat to keep pages resident
@@ -518,6 +531,29 @@ func runWorker(cfg *config.Config) {
 		for _, w := range workers {
 			w.Touch()
 			w.Crunch()
+		}
+
+		for i := 0; i < restCallsPerIteration; i++ {
+			resp, err := httpClient.Get(paymentsURL)
+			if err != nil {
+				restFailureCount++
+				restLastErr = err
+				continue
+			}
+			resp.Body.Close()
+			restSuccessCount++
+		}
+
+		select {
+		case <-restLogTicker.C:
+			fields := map[string]any{"success": restSuccessCount, "failure": restFailureCount}
+			if restLastErr != nil {
+				fields["last_err"] = restLastErr.Error()
+			}
+			logging.Info("worker", fmt.Sprintf("GET /payments stats success=%d failure=%d", restSuccessCount, restFailureCount), fields)
+			restSuccessCount, restFailureCount = 0, 0
+			restLastErr = nil
+		default:
 		}
 
 		time.Sleep(time.Duration(sleepMs) * time.Millisecond)
