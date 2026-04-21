@@ -408,6 +408,20 @@ func (s *PaymentService) ListPayments(limit, offset int) ([]*common.Payment, err
 	return s.repo.List(limit, offset)
 }
 
+// ListPaymentsSlow runs a slow query inside a transaction using pg_sleep for connection pool saturation testing
+func (s *PaymentService) ListPaymentsSlow(limit, offset int, sleepInMs int) ([]*common.Payment, error) {
+	if limit <= 0 || limit > 100 {
+		limit = 20
+	}
+	if offset < 0 {
+		offset = 0
+	}
+	if sleepInMs <= 0 {
+		sleepInMs = 1000
+	}
+	return s.repo.ListSlow(limit, offset, sleepInMs)
+}
+
 // VerifyPayment performs cross-store verification by comparing PostgreSQL and Spanner records
 func (s *PaymentService) VerifyPayment(ctx context.Context, id int64) (*common.VerificationResult, error) {
 	result := &common.VerificationResult{PaymentID: id}

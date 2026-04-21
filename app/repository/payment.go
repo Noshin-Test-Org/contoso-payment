@@ -233,6 +233,65 @@ func (r *PaymentRepository) List(limit, offset int) ([]*common.Payment, error) {
 }
 
 // ListAll retrieves all payments ordered by id, used for batch reconciliation
+// ListSlow runs inside a transaction with pg_sleep to simulate a slow query for connection pool saturation testing
+func (r *PaymentRepository) ListSlow(limit, offset int, sleepInMs int) ([]*common.Payment, error) {
+	tx, err := r.db.Begin()
+	if err != nil {
+		return nil, common.NewDatabaseError("failed to begin transaction", err.Error())
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	if _, err := tx.Exec("SELECT pg_sleep($1)", float64(sleepInMs)/1000.0); err != nil {
+		return nil, common.NewDatabaseError("pg_sleep failed", err.Error())
+	}
+
+	query := `
+		SELECT id, amount, currency, status, processor_response, metadata, gcs_file_reference, created_at, updated_at
+		FROM payments
+		ORDER BY id ASC
+		LIMIT $1 OFFSET $2`
+
+	rows, err := tx.Query(query, limit, offset)
+	if err != nil {
+		return nil, common.NewDatabaseError("failed to list payments (slow)", err.Error())
+	}
+	defer func() { _ = rows.Close() }()
+
+	var payments []*common.Payment
+	for rows.Next() {
+		var payment common.Payment
+		var processorResponseJSON, metadataJSON []byte
+		var gcsFileReference sql.NullString
+
+		err := rows.Scan(
+			&payment.ID, &payment.Amount, &payment.Currency, &payment.Status,
+			&processorResponseJSON, &metadataJSON, &gcsFileReference,
+			&payment.CreatedAt, &payment.UpdatedAt,
+		)
+		if err != nil {
+			return nil, common.NewDatabaseError("failed to scan payment", err.Error())
+		}
+
+		r.setGCSFileReference(&payment, gcsFileReference)
+
+		if err := r.unmarshalJSON(&payment, processorResponseJSON, metadataJSON); err != nil {
+			return nil, err
+		}
+
+		payments = append(payments, &payment)
+	}
+
+	if err := rows.Err(); err != nil {
+		return nil, common.NewDatabaseError("failed to iterate payments", err.Error())
+	}
+
+	if err := tx.Commit(); err != nil {
+		return nil, common.NewDatabaseError("failed to commit transaction", err.Error())
+	}
+
+	return payments, nil
+}
+
 func (r *PaymentRepository) ListAll() ([]*common.Payment, error) {
 	query := `
 		SELECT id, amount, currency, status, processor_response, metadata, gcs_file_reference, created_at, updated_at

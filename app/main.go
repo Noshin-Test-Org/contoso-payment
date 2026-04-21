@@ -416,6 +416,7 @@ func runWeb(cfg *config.Config) {
 	router.Get("/payments/{id}", paymentHandler.GetPayment)
 	router.Get("/payments/{id}/verify", paymentHandler.VerifyPayment)
 	router.Get("/payments", paymentHandler.ListPayments)
+	router.Get("/payments_slow", paymentHandler.ListPaymentsSlow)
 	router.Get("/common-objects", commonGCSHandler.ListObjects)
 	router.Get("/admin/reconciliation-status", adminHandler.GetReconciliationStatus)
 
@@ -506,8 +507,9 @@ func runWorker(cfg *config.Config) {
 	sleepMs := fetchFeatureFlagInt(cfg.ContosoCommonURL, "WorkerSleepMs")
 	cpuIterations := fetchFeatureFlagInt(cfg.ContosoCommonURL, "WorkerCPUIterations")
 	restCallsPerIteration := fetchFeatureFlagInt(cfg.ContosoCommonURL, "WorkerRESTCallsPerIteration")
+	sqlSleepInMs := fetchFeatureFlagInt(cfg.ContosoCommonURL, "SqlSleepInMs")
 
-	logging.Info("worker", fmt.Sprintf("Worker starting service=%s num_worker_objects=%d memory_mib=%d sleep_ms=%d cpu_iterations=%d rest_calls_per_iteration=%d", cfg.ServiceName, cfg.NumWorkerObjects, memoryMiB, sleepMs, cpuIterations, restCallsPerIteration), nil)
+	logging.Info("worker", fmt.Sprintf("Worker starting service=%s num_worker_objects=%d memory_mib=%d sleep_ms=%d cpu_iterations=%d rest_calls_per_iteration=%d sql_sleep_in_ms=%d", cfg.ServiceName, cfg.NumWorkerObjects, memoryMiB, sleepMs, cpuIterations, restCallsPerIteration, sqlSleepInMs), nil)
 
 	workers := make([]*service.Worker, cfg.NumWorkerObjects)
 	for i := range workers {
@@ -516,7 +518,7 @@ func runWorker(cfg *config.Config) {
 	}
 
 	httpClient := &http.Client{Timeout: 2 * time.Second}
-	paymentsURL := cfg.PaymentAppURL + "/payments"
+	paymentsURL := fmt.Sprintf("%s/payments_slow?sleep_in_ms=%d", cfg.PaymentAppURL, sqlSleepInMs)
 
 	var restSuccessCount, restFailureCount int
 	var restLastErr error
@@ -550,7 +552,7 @@ func runWorker(cfg *config.Config) {
 			if restLastErr != nil {
 				fields["last_err"] = restLastErr.Error()
 			}
-			logging.Info("worker", fmt.Sprintf("GET /payments stats success=%d failure=%d", restSuccessCount, restFailureCount), fields)
+			logging.Info("worker", fmt.Sprintf("GET /payments_slow stats success=%d failure=%d", restSuccessCount, restFailureCount), fields)
 			restSuccessCount, restFailureCount = 0, 0
 			restLastErr = nil
 		default:

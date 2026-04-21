@@ -215,6 +215,64 @@ func (h *PaymentHandler) ListPayments(w http.ResponseWriter, r *http.Request) {
 	h.respondWithJSON(w, http.StatusOK, response)
 }
 
+// ListPaymentsSlow handles GET /payments_slow requests - uses pg_sleep for connection pool saturation testing
+func (h *PaymentHandler) ListPaymentsSlow(w http.ResponseWriter, r *http.Request) {
+	var statusCode int
+	start := time.Now()
+	defer func() {
+		metrics.RecordRequestDuration(r.Method, "/payments_slow", time.Since(start))
+		if statusCode >= 200 && statusCode < 300 {
+			metrics.RecordSuccessfulRequest()
+		} else if statusCode != 0 {
+			metrics.RecordFailedRequest("/payments_slow")
+		}
+	}()
+
+	limitStr := r.URL.Query().Get("limit")
+	offsetStr := r.URL.Query().Get("offset")
+	sleepInMsStr := r.URL.Query().Get("sleep_in_ms")
+
+	limit := 20
+	if limitStr != "" {
+		if parsedLimit, err := strconv.Atoi(limitStr); err == nil && parsedLimit > 0 {
+			limit = parsedLimit
+		}
+	}
+
+	offset := 0
+	if offsetStr != "" {
+		if parsedOffset, err := strconv.Atoi(offsetStr); err == nil && parsedOffset >= 0 {
+			offset = parsedOffset
+		}
+	}
+
+	sleepInMs := 1000
+	if sleepInMsStr != "" {
+		if parsedSleep, err := strconv.Atoi(sleepInMsStr); err == nil && parsedSleep > 0 {
+			sleepInMs = parsedSleep
+		}
+	}
+
+	payments, err := h.paymentService.ListPaymentsSlow(limit, offset, sleepInMs)
+	if err != nil {
+		logging.ErrorWithAddrAndDetails("payment", "Failed to list payments (slow)", r.RemoteAddr, err.Error(), nil)
+		statusCode = h.getHTTPStatusFromDomainError(err)
+		h.respondWithDomainError(w, err)
+		return
+	}
+
+	response := map[string]any{
+		"payments":    payments,
+		"limit":       limit,
+		"offset":      offset,
+		"count":       len(payments),
+		"sleep_in_ms": sleepInMs,
+	}
+
+	statusCode = http.StatusOK
+	h.respondWithJSON(w, http.StatusOK, response)
+}
+
 // VerifyPayment handles GET /payments/{id}/verify requests
 func (h *PaymentHandler) VerifyPayment(w http.ResponseWriter, r *http.Request) {
 	var statusCode int

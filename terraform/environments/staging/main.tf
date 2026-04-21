@@ -148,7 +148,7 @@ module "application" {
     database        = module.cloud_sql.database_name
     sslmode         = "disable"
     connection_name = module.cloud_sql.connection_name
-    pool_size       = 5
+    pool_size       = 10
   }
 
   # GCS environment - using actual bucket name from storage module
@@ -247,7 +247,7 @@ module "worker_application" {
     database        = module.cloud_sql.database_name
     sslmode         = "disable"
     connection_name = module.cloud_sql.connection_name
-    pool_size       = 5
+    pool_size       = 10
   }
 
   # GCS environment - using actual bucket name from storage module
