@@ -1,6 +1,6 @@
 # Adding a New Sandbox
 
-This guide covers onboarding a new sandbox org with a `contoso-payment` repo that syncs with `xfabric-sec/terraform-rca-e2e` and deploys to GCP.
+This guide covers onboarding a new sandbox org with a `contoso-payment` repo that syncs from `cielara-sandbox-seed/contoso-payment` (via `xfabric-sec/terraform-rca-e2e` as source of truth) and deploys to GCP.
 
 ## Prerequisites
 
@@ -43,13 +43,13 @@ This sets `OP_SESSION_xfabricsecurityinc` in your shell. The session lasts 30 mi
 > If `op account add` fails with "account already exists", you can list configured accounts with `op account list` and sign in directly with the command above.
 
 ### Access
-- **Write** access on `xfabric-sec/terraform-rca-e2e` repo (to push a feature branch and open a PR)
+- **Write** access on `cielara-sandbox-seed/contoso-payment` (to push a feature branch adding the new org to sync matrices)
 - **Owner** role on the new sandbox org (to configure org settings)
 - GCP access to the new project with sufficient permissions to create service accounts, buckets, and IAM bindings
 - Read access to vault `ictqjbhdfjsbijl7x3l3fhcx6m` in the xFabricsecurityinc 1Password account
 
 ### One-time setup (already done)
-- `cielara-sync-bot` GitHub App created and installed on `xfabric-sec` org
+- `cielara-sync-bot` GitHub App created and installed on `xfabric-sec` and `cielara-sandbox-seed` orgs
 
 ---
 
@@ -79,8 +79,8 @@ The script handles:
 | 3/8  | Creates GCP service account, grants 15 required roles, creates Artifact Registry repo, saves key to `~/.config/cielara/<project>-sa-key.json` |
 | 4/8  | Commits `backend.tf`, `ci.tfvars`, and `deploy.yml` to the new repo's `main` branch                                            |
 | 5/8  | Sets `GCP_PROJECT_ID`, `GCP_SA_KEY`, `DB_PASSWORD`, `APP_PRIVATE_KEY` secrets in the new repo                                  |
-| 6/8  | Creates a feature branch in `xfabric-sec/terraform-rca-e2e`, adds the new org to sync workflow matrices                        |
-| 7/8  | Opens a PR in the source repo                                                                                                   |
+| 6/8  | Creates a feature branch in `cielara-sandbox-seed/contoso-payment`, adds the new org to sync-code and sync-pr matrices and dispatch options |
+| 7/8  | Opens a PR in `cielara-sandbox-seed/contoso-payment`                                                                           |
 | 8/8  | Prints next steps                                                                                                               |
 
 All steps are idempotent — safe to re-run if interrupted.
@@ -93,7 +93,7 @@ All steps are idempotent — safe to re-run if interrupted.
 
 Go to: `https://github.com/apps/cielara-sync-bot/installations/new`
 
-Select the new org and install. This allows the sync workflows in `xfabric-sec/terraform-rca-e2e` to push code and PRs to the sandbox repo.
+Select the new org and install. This allows the sync workflows in `cielara-sandbox-seed/contoso-payment` to push code and PRs to the new sandbox repo.
 
 ### 2. Enable read/write workflow permissions on the new org
 
@@ -103,17 +103,21 @@ Under **Workflow permissions** → select **Read and write permissions** → Sav
 
 > If this setting is greyed out, the org is under a GitHub Enterprise policy that locks it. Contact the enterprise admin to enable it.
 
-### 3. Merge the PR in the source repo
+### 3. Merge the PR in the seed repo
 
-Review and merge the PR opened by the script in `xfabric-sec/terraform-rca-e2e` (titled `feat: add <org> to sync workflows`). This PR adds the new sandbox to the sync workflow matrices. Merging triggers the `sync-code` workflow which copies all source files to the new sandbox repo and kicks off the deploy workflow there.
+Review and merge the PR opened by the script in `cielara-sandbox-seed/contoso-payment` (titled `feat: add <org> to sync workflows`). This PR adds the new sandbox to the seed sync-code and sync-pr matrices. Merging triggers the seed `sync-code` workflow which copies all content from seed to the new sandbox repo and kicks off the deploy workflow there.
 
 ---
 
 ## What happens after merge
 
-1. `sync-code` workflow runs → copies all files from `xfabric-sec/terraform-rca-e2e` to `<org>/contoso-payment`
-2. The push to `main` triggers `deploy.yml` in the sandbox repo
-3. Deploy builds the Docker image, pushes it to Artifact Registry (`us-central1-docker.pkg.dev/<project>/contoso-payment/app`), runs Terraform, and provisions all GCP infrastructure
+1. Seed `sync-code.yml` fires → rsync from `cielara-sandbox-seed/contoso-payment` main → `<org>/contoso-payment` main
+2. Push to sandbox `main` triggers `deploy.yml` in the sandbox repo
+3. Deploy builds the Docker image, pushes to Artifact Registry (`us-central1-docker.pkg.dev/<project>/contoso-payment/app`), runs Terraform, provisions all GCP infrastructure
+
+Future code changes flow: `xfabric-sec/terraform-rca-e2e` → (manual promote) → `cielara-sandbox-seed/contoso-payment` → (auto) → `<org>/contoso-payment`
+
+Future PR sync: add `sandbox-sync` label to any xfabric-sec PR → auto-promotes to seed → auto-fans out to all sandboxes including the new one.
 
 ---
 

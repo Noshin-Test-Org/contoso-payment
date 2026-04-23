@@ -68,6 +68,8 @@ jobs:
             --exclude='ci.tfvars' \
             --exclude='backend.tf' \
             --exclude='CLAUDE.md' \
+            --exclude='docs/' \
+            --exclude='scripts/' \
             --exclude='target-repo' \
             ./ target-repo/ || [ $? -eq 24 ]
 

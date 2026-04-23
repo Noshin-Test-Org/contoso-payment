@@ -86,9 +86,8 @@ jobs:
             }
 
             git fetch origin main
-            MERGE_BASE=$(git merge-base origin/main "origin/${BRANCH}")
-            git diff "${MERGE_BASE}" "origin/${BRANCH}" \
-              -- ':!.github/workflows/**' ':!README.md' ':!.gitignore' ':!CLAUDE.md' ':!**/ci.tfvars' ':!**/backend.tf' \
+            git diff "origin/main...origin/${BRANCH}" \
+              -- ':!.github/workflows/**' ':!README.md' ':!.gitignore' ':!CLAUDE.md' ':!docs/**' ':!scripts/**' ':!**/ci.tfvars' ':!**/backend.tf' \
               > /tmp/pr-${NUM}.patch
 
             if [ ! -s /tmp/pr-${NUM}.patch ]; then

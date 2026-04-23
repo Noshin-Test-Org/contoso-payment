@@ -541,26 +541,36 @@ git -C "${SEED_TMPDIR}/seed-repo" checkout -B "${BRANCH}"
 for workflow in sync-code.yml sync-pr.yml; do
   FILE="${SEED_TMPDIR}/seed-repo/.github/workflows/${workflow}"
   python3 - "${FILE}" "${ORG}" "${TARGET}" <<'PYEOF'
-import sys
+import sys, re
 
 file_path, org, target = sys.argv[1], sys.argv[2], sys.argv[3]
 
 with open(file_path, 'r') as f:
     content = f.read()
 
+# Add to matrix include block
 new_entry = f"          - target: {target}\n            target_org: {org}\n"
-
-if target in content:
-    print(f"  {file_path}: already contains {target}, skipping")
+if target not in content:
+    content = content.replace("    steps:", f"{new_entry}\n    steps:", 1)
+    print(f"  {file_path}: added {target} to matrix")
 else:
-    content = content.replace(
-        "    steps:",
-        f"{new_entry}\n    steps:",
-        1
-    )
-    with open(file_path, 'w') as f:
-        f.write(content)
-    print(f"  {file_path}: added {target}")
+    print(f"  {file_path}: {target} already in matrix, skipping")
+
+# sync-pr.yml also has a workflow_dispatch options list — keep it in sync
+if file_path.endswith("sync-pr.yml"):
+    options_pattern = r'(        options:\n(?:          - \S+\n)+)'
+    def add_option(m):
+        block = m.group(1)
+        if f"- {org}\n" in block:
+            return block
+        return block + f"          - {org}\n"
+    new_content = re.sub(options_pattern, add_option, content)
+    if new_content != content:
+        content = new_content
+        print(f"  {file_path}: added {org} to dispatch options")
+
+with open(file_path, 'w') as f:
+    f.write(content)
 PYEOF
 done
 
@@ -568,7 +578,7 @@ git -C "${SEED_TMPDIR}/seed-repo" add .github/workflows/sync-code.yml .github/wo
 if git -C "${SEED_TMPDIR}/seed-repo" diff --cached --quiet; then
   skip "Sync workflows already up to date"
 else
-  git -C "${SEED_TMPDIR}/seed-repo" commit -m "feat: add ${ORG} to sync workflows"
+  git -C "${SEED_TMPDIR}/seed-repo" commit --no-gpg-sign -m "feat: add ${ORG} to sync workflows"
   git -C "${SEED_TMPDIR}/seed-repo" push -u origin "${BRANCH}"
   ok "Workflows updated and pushed to seed"
 
