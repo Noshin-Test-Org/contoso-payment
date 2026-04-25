@@ -102,7 +102,7 @@ jobs:
             sed -i 's|github\.com/xfabric-sec/contoso-common|github.com/cielara-sandbox-seed/contoso-common|g' \
               /tmp/pr-${NUM}.patch
 
-            if ! git apply /tmp/pr-${NUM}.patch --whitespace=nowarn; then
+            if ! git apply /tmp/pr-${NUM}.patch --3way --whitespace=nowarn; then
               echo "  [FAIL] PR #${NUM}: patch did not apply cleanly"
               git checkout -B _reset origin/main
               return 1
