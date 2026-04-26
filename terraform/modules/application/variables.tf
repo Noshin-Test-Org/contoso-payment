@@ -1,5 +1,20 @@
 # Application Module Variables
 
+variable "project_id" {
+  type        = string
+  description = "GCP project ID — used to fetch cluster credentials for kubectl egress policy apply"
+}
+
+variable "zone" {
+  type        = string
+  description = "GCP zone of the GKE cluster"
+}
+
+variable "cluster_name" {
+  type        = string
+  description = "GKE cluster name"
+}
+
 variable "app_name" {
   type        = string
   description = "Name of the application"

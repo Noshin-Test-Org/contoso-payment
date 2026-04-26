@@ -5,6 +5,14 @@ terraform {
       source  = "hashicorp/kubernetes"
       version = "~> 3.0"
     }
+    null = {
+      source  = "hashicorp/null"
+      version = "~> 3.0"
+    }
+    external = {
+      source  = "hashicorp/external"
+      version = "~> 2.0"
+    }
   }
 }
 
@@ -283,9 +291,8 @@ resource "kubernetes_deployment" "app" {
 # Note on GKE metadata server: GKE's iptables DNAT rewrites 169.254.169.254:80
 # to 169.254.169.252:988 (the gke-metadata-server --addr) before Calico's filter
 # evaluates the packet. The rule must match the post-DNAT destination.
-resource "kubernetes_manifest" "payment_egress_policy" {
-  count = var.enable_k8s ? 1 : 0
-  manifest = {
+locals {
+  egress_policy_manifest = {
     apiVersion = "networking.k8s.io/v1"
     kind       = "NetworkPolicy"
     metadata = {
@@ -293,51 +300,34 @@ resource "kubernetes_manifest" "payment_egress_policy" {
       namespace = var.namespace
     }
     spec = {
-      podSelector = {
-        matchLabels = {
-          app = var.app_name
-        }
-      }
+      podSelector = { matchLabels = { app = var.app_name } }
       policyTypes = ["Egress"]
       egress = concat(
         [
           # Allow DNS resolution (kube-dns)
+          { ports = [{ port = 53, protocol = "UDP" }, { port = 53, protocol = "TCP" }] },
+          # HTTPS: restricted Google API VIPs + optional public googleapis edges (sqladmin, etc.)
           {
-            ports = [
-              { port = 53, protocol = "UDP" },
-              { port = 53, protocol = "TCP" }
-            ]
-          },
-          # HTTPS: restricted Google API VIPs + optional public googleapis edges (sqladmin, etc.).
-          {
-            to = [
-              for cidr in local.payment_egress_https_dest_cidrs : { ipBlock = { cidr = cidr } }
-            ]
+            to    = [for cidr in local.payment_egress_https_dest_cidrs : { ipBlock = { cidr = cidr } }]
             ports = [{ port = 443, protocol = "TCP" }]
           },
-          # Allow Cloud SQL Auth Proxy to reach the instance private IP on the
-          # server tunnel port 3307 (not the local --port=5432 listener). RFC1918
-          # covers typical private services access / PSC allocations (not only 10/8).
-          # App→proxy is loopback (127.0.0.1:5432) and is not filtered by NetworkPolicy.
+          # Cloud SQL Auth Proxy tunnel port 3307 to instance private IP (RFC1918).
+          # App→proxy is loopback (127.0.0.1:5432) and not filtered by NetworkPolicy.
           {
             to = [
               { ipBlock = { cidr = "10.0.0.0/8" } },
               { ipBlock = { cidr = "172.16.0.0/12" } },
               { ipBlock = { cidr = "192.168.0.0/16" } },
             ]
-            ports = [
-              { port = 3307, protocol = "TCP" },
-              { port = 443, protocol = "TCP" },
-            ]
+            ports = [{ port = 3307, protocol = "TCP" }, { port = 443, protocol = "TCP" }]
           },
-          # Allow GKE metadata server for Workload Identity token acquisition.
-          # GKE's iptables DNAT rewrites 169.254.169.254:80 to 169.254.169.252:988
-          # (gke-metadata-server --addr) before Calico evaluates egress. The rule
-          # must match the post-DNAT destination, not the original link-local address.
+          # GKE metadata server for Workload Identity token acquisition.
+          # GKE iptables DNAT rewrites 169.254.169.254:80 → 169.254.169.252:988 before
+          # Calico evaluates egress; rule must match the post-DNAT destination.
           {
             to    = [{ ipBlock = { cidr = "169.254.169.252/32" } }]
             ports = [{ port = 988, protocol = "TCP" }]
-          }
+          },
         ],
         # Allow HTTP to contoso-common internal LB for feature flag queries (worker only).
         var.contoso_common_ip != "" ? [
@@ -347,8 +337,8 @@ resource "kubernetes_manifest" "payment_egress_policy" {
           }
         ] : [],
         # Allow HTTP to contoso-payment app pods for REST calls (worker only).
-        # Uses podSelector instead of ipBlock because ClusterIP DNAT rewrites the
-        # destination before NetworkPolicy evaluation, making ipBlock rules ineffective.
+        # podSelector required: ClusterIP DNAT rewrites destination before NetworkPolicy
+        # evaluation, making ipBlock rules ineffective for in-cluster service traffic.
         var.contoso_payment_app_label != "" ? [
           {
             to    = [{ podSelector = { matchLabels = { app = var.contoso_payment_app_label } } }]
@@ -358,19 +348,68 @@ resource "kubernetes_manifest" "payment_egress_policy" {
         # Elasticsearch (TLS) — same port as ELASTICSEARCH_* env (often 443).
         var.elasticsearch_env.enabled && length(local.elasticsearch_egress_dest_cidrs) > 0 ? [
           {
-            to = [
-              for cidr in local.elasticsearch_egress_dest_cidrs : { ipBlock = { cidr = cidr } }
-            ]
+            to    = [for cidr in local.elasticsearch_egress_dest_cidrs : { ipBlock = { cidr = cidr } }]
             ports = [{ port = var.elasticsearch_env.port, protocol = "TCP" }]
           }
         ] : []
       )
     }
   }
+}
 
-  depends_on = [
-    kubernetes_deployment.app
+# Applied via kubectl (local-exec) rather than kubernetes_manifest to avoid two issues:
+# 1. Provider init at plan time fails for brand-new clusters (endpoint unknown until apply).
+# 2. Field manager conflict when kubectl-patch previously owned .spec.egress.
+#
+# Drift detection: data.external checks actual policy existence at plan time.
+# Returns "" when cluster/policy doesn't exist → trigger changes → null_resource re-runs.
+data "external" "egress_policy_check" {
+  count = var.enable_k8s ? 1 : 0
+  program = ["bash", "-c", <<-EOF
+    TMP_KC=$(mktemp)
+    trap "rm -f $TMP_KC" EXIT
+    KUBECONFIG="$TMP_KC" gcloud container clusters get-credentials "${var.cluster_name}" \
+      --zone "${var.zone}" --project "${var.project_id}" --quiet 2>/dev/null || true
+    EXISTS=$(KUBECONFIG="$TMP_KC" kubectl get networkpolicy "${var.app_name}-egress-policy" \
+      -n "${var.namespace}" 2>/dev/null && echo "true" || echo "false")
+    echo "{\"exists\": \"$EXISTS\"}"
+  EOF
   ]
+}
+
+resource "null_resource" "payment_egress_policy" {
+  count = var.enable_k8s ? 1 : 0
+
+  triggers = {
+    manifest_hash = sha256(jsonencode(local.egress_policy_manifest))
+    cluster_name  = var.cluster_name
+    zone          = var.zone
+    project_id    = var.project_id
+    app_name      = var.app_name
+    namespace     = var.namespace
+    policy_exists = data.external.egress_policy_check[count.index].result.exists
+  }
+
+  provisioner "local-exec" {
+    command = <<-EOF
+      gcloud container clusters get-credentials "${var.cluster_name}" \
+        --zone "${var.zone}" --project "${var.project_id}" --quiet || exit 1
+      printf '%s' '${base64encode(jsonencode(local.egress_policy_manifest))}' \
+        | base64 -d | kubectl apply -f -
+    EOF
+  }
+
+  provisioner "local-exec" {
+    when    = destroy
+    command = <<-EOF
+      gcloud container clusters get-credentials "${self.triggers.cluster_name}" \
+        --zone "${self.triggers.zone}" --project "${self.triggers.project_id}" --quiet || exit 0
+      kubectl delete networkpolicy "${self.triggers.app_name}-egress-policy" \
+        -n "${self.triggers.namespace}" --ignore-not-found
+    EOF
+  }
+
+  depends_on = [kubernetes_deployment.app]
 }
 
 # Nightly payment reconciliation CronJob (Postgres vs Spanner consistency check).

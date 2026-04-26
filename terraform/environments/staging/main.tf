@@ -129,6 +129,10 @@ module "application" {
   count  = var.enable_k8s ? 1 : 0
   source = "../../modules/application"
 
+  project_id   = var.project_id
+  zone         = var.zone
+  cluster_name = local.cluster_name
+
   app_name             = "${local.name_prefix}-app"
   namespace            = var.app_name
   app_image            = var.app_image
@@ -223,6 +227,10 @@ module "application" {
 module "worker_application" {
   count  = var.enable_k8s ? 1 : 0
   source = "../../modules/application"
+
+  project_id   = var.project_id
+  zone         = var.zone
+  cluster_name = local.cluster_name
 
   app_name             = "${local.name_prefix}-worker"
   namespace            = var.app_name
