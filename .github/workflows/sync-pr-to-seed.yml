@@ -104,7 +104,8 @@ jobs:
 
             if ! git apply /tmp/pr-${NUM}.patch --3way --whitespace=nowarn; then
               echo "  [FAIL] PR #${NUM}: patch did not apply cleanly"
-              git checkout -B _reset origin/main
+              git reset --hard origin/main
+              git clean -fd
               return 1
             fi
 
