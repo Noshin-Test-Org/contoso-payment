@@ -368,6 +368,7 @@ data "external" "egress_policy_check" {
   program = ["bash", "-c", <<-EOF
     TMP_KC=$(mktemp)
     trap "rm -f $TMP_KC" EXIT
+    which gke-gcloud-auth-plugin >/dev/null 2>&1 || gcloud components install gke-gcloud-auth-plugin --quiet || true
     KUBECONFIG="$TMP_KC" gcloud container clusters get-credentials "${var.cluster_name}" \
       --zone "${var.zone}" --project "${var.project_id}" --quiet 2>/dev/null || true
     EXISTS=$(KUBECONFIG="$TMP_KC" kubectl get networkpolicy "${var.app_name}-egress-policy" \
@@ -392,6 +393,7 @@ resource "null_resource" "payment_egress_policy" {
 
   provisioner "local-exec" {
     command = <<-EOF
+      which gke-gcloud-auth-plugin >/dev/null 2>&1 || gcloud components install gke-gcloud-auth-plugin --quiet || true
       gcloud container clusters get-credentials "${var.cluster_name}" \
         --zone "${var.zone}" --project "${var.project_id}" --quiet || exit 1
       printf '%s' '${base64encode(jsonencode(local.egress_policy_manifest))}' \
@@ -402,6 +404,7 @@ resource "null_resource" "payment_egress_policy" {
   provisioner "local-exec" {
     when    = destroy
     command = <<-EOF
+      which gke-gcloud-auth-plugin >/dev/null 2>&1 || gcloud components install gke-gcloud-auth-plugin --quiet || true
       gcloud container clusters get-credentials "${self.triggers.cluster_name}" \
         --zone "${self.triggers.zone}" --project "${self.triggers.project_id}" --quiet || exit 0
       kubectl delete networkpolicy "${self.triggers.app_name}-egress-policy" \

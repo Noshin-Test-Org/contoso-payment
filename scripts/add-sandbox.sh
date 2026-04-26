@@ -391,6 +391,7 @@ jobs:
         uses: google-github-actions/setup-gcloud@v2
         with:
           project_id: ${{ secrets.GCP_PROJECT_ID }}
+          install_components: gke-gcloud-auth-plugin
 
       - name: Enable required GCP APIs
         working-directory: .
@@ -496,7 +497,8 @@ for needle in \
   "owner: cielara-sandbox-seed" \
   "repositories: contoso-common" \
   "github.com/cielara-sandbox-seed/\".insteadOf \"https://github.com/cielara-sandbox-seed/" \
-  "Configure git credentials for Terraform modules"; do
+  "Configure git credentials for Terraform modules" \
+  "install_components: gke-gcloud-auth-plugin"; do
   if ! grep -qF "${needle}" "${DEPLOY_YML}"; then
     err "Generated deploy.yml missing required auth config: ${needle}"
     exit 1
