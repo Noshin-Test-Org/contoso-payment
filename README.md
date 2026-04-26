@@ -3,7 +3,7 @@
 ## Usage
 
 ### Prerequisites
-- Terraform >= 1.5.0
+- Terraform >= 1.14.9
 - gcloud CLI configured
 
 ### Deploy

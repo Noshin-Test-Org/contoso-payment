@@ -441,7 +441,7 @@ jobs:
       - name: Setup Terraform
         uses: hashicorp/setup-terraform@v3
         with:
-          terraform_version: 1.6.0
+          terraform_version: 1.14.9
           terraform_wrapper: false
 
       - name: Terraform Init
