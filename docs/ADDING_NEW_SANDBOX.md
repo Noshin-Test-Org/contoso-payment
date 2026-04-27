@@ -1,6 +1,6 @@
 # Adding a New Sandbox
 
-This guide covers onboarding a new sandbox org with a `contoso-payment` repo that syncs from `cielara-sandbox-seed/contoso-payment` (via `xfabric-sec/terraform-rca-e2e` as source of truth) and deploys to GCP.
+This guide covers onboarding a new sandbox org with a `contoso-payment` repo that syncs from `cielara-sandbox-seed/contoso-payment` (via `xfabric-sec/contoso-payment` as source of truth) and deploys to GCP.
 
 ## Prerequisites
 
@@ -115,7 +115,7 @@ Review and merge the PR opened by the script in `cielara-sandbox-seed/contoso-pa
 2. Push to sandbox `main` triggers `deploy.yml` in the sandbox repo
 3. Deploy builds the Docker image, pushes to Artifact Registry (`us-central1-docker.pkg.dev/<project>/contoso-payment/app`), runs Terraform, provisions all GCP infrastructure
 
-Future code changes flow: `xfabric-sec/terraform-rca-e2e` → (manual promote) → `cielara-sandbox-seed/contoso-payment` → (auto) → `<org>/contoso-payment`
+Future code changes flow: `xfabric-sec/contoso-payment` → (manual promote) → `cielara-sandbox-seed/contoso-payment` → (auto) → `<org>/contoso-payment`
 
 Future PR sync: add `sandbox-sync` label to any xfabric-sec PR → auto-promotes to seed → auto-fans out to all sandboxes including the new one.
 

@@ -130,10 +130,9 @@ jobs:
               --repo "${TARGET}" --head "${BRANCH}" --json number -q '.[0].number')
 
             if [ -z "${EXISTING}" ]; then
-              FULL_BODY="Promoted from [${GITHUB_REPOSITORY}#${NUM}](https://github.com/${GITHUB_REPOSITORY}/pull/${NUM})"$'\n\n'"${BODY}"
               if ! GH_TOKEN="${TOKEN}" gh pr create \
                 --repo "${TARGET}" --title "${TITLE}" \
-                --body "${FULL_BODY}" --head "${BRANCH}" --base main; then
+                --body "${BODY}" --head "${BRANCH}" --base main; then
                 echo "  [FAIL] PR #${NUM}: seed PR creation failed"
                 return 1
               fi
