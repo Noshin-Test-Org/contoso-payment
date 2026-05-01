@@ -273,6 +273,32 @@ func (h *PaymentHandler) ListPaymentsSlow(w http.ResponseWriter, r *http.Request
 	h.respondWithJSON(w, http.StatusOK, response)
 }
 
+// CountAmount handles GET /count_amount requests.
+func (h *PaymentHandler) CountAmount(w http.ResponseWriter, r *http.Request) {
+	var statusCode int
+	start := time.Now()
+	defer func() {
+		metrics.RecordRequestDuration(r.Method, "/count_amount", time.Since(start))
+		if statusCode >= 200 && statusCode < 300 {
+			metrics.RecordSuccessfulRequest()
+		} else if statusCode != 0 {
+			metrics.RecordFailedRequest("/count_amount")
+		}
+	}()
+
+	result, err := h.paymentService.CountAmount()
+	if err != nil {
+		logging.ErrorWithAddrAndDetails("payment", "Failed to run join query", r.RemoteAddr, err.Error(), nil)
+		statusCode = h.getHTTPStatusFromDomainError(err)
+		h.respondWithDomainError(w, err)
+		return
+	}
+
+	result["duration_ms"] = time.Since(start).Milliseconds()
+	statusCode = http.StatusOK
+	h.respondWithJSON(w, http.StatusOK, result)
+}
+
 // VerifyPayment handles GET /payments/{id}/verify requests
 func (h *PaymentHandler) VerifyPayment(w http.ResponseWriter, r *http.Request) {
 	var statusCode int
@@ -361,6 +387,8 @@ func (h *PaymentHandler) getHTTPStatusFromDomainError(err error) int {
 			return http.StatusBadGateway
 		case common.ErrorTypeDatabase:
 			return http.StatusInternalServerError
+		case common.ErrorTypeServiceUnavailable:
+			return http.StatusServiceUnavailable
 		default:
 			return http.StatusInternalServerError
 		}

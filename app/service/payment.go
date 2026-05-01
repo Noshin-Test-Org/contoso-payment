@@ -422,6 +422,10 @@ func (s *PaymentService) ListPaymentsSlow(limit, offset int, sleepInMs int) ([]*
 	return s.repo.ListSlow(limit, offset, sleepInMs)
 }
 
+func (s *PaymentService) CountAmount() (map[string]any, error) {
+	return s.repo.CountAmount()
+}
+
 // VerifyPayment performs cross-store verification by comparing PostgreSQL and Spanner records
 func (s *PaymentService) VerifyPayment(ctx context.Context, id int64) (*common.VerificationResult, error) {
 	result := &common.VerificationResult{PaymentID: id}

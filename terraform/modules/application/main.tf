@@ -372,7 +372,7 @@ data "external" "egress_policy_check" {
     KUBECONFIG="$TMP_KC" gcloud container clusters get-credentials "${var.cluster_name}" \
       --zone "${var.zone}" --project "${var.project_id}" --quiet 2>/dev/null || true
     EXISTS=$(KUBECONFIG="$TMP_KC" kubectl get networkpolicy "${var.app_name}-egress-policy" \
-      -n "${var.namespace}" 2>/dev/null && echo "true" || echo "false")
+      -n "${var.namespace}" >/dev/null 2>&1 && echo "true" || echo "false")
     echo "{\"exists\": \"$EXISTS\"}"
   EOF
   ]

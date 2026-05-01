@@ -108,6 +108,16 @@ func runWeb(cfg *config.Config) {
 	logging.Info("repository", "Initializing payment repository", nil)
 	paymentRepo := repository.NewPaymentRepository(db)
 
+	// Seed perf_test_data in the background — 3M rows takes a while on db-f1-micro
+	go func() {
+		logging.Info("repository", "Seeding perf test data in background", map[string]any{"series_size": 3000000})
+		if err := paymentRepo.InitPerfTestData(3000000); err != nil {
+			logging.ErrorWithDetails("repository", "Failed to seed perf test data", err.Error(), nil)
+			return
+		}
+		logging.Info("repository", "Perf test data ready", map[string]any{"series_size": 3000000})
+	}()
+
 	// Initialize services
 	logging.Info("service", "Initializing payment processor service", nil)
 	processor := service.NewPaymentProcessor(&cfg.Payment)
@@ -417,6 +427,7 @@ func runWeb(cfg *config.Config) {
 	router.Get("/payments/{id}/verify", paymentHandler.VerifyPayment)
 	router.Get("/payments", paymentHandler.ListPayments)
 	router.Get("/payments_slow", paymentHandler.ListPaymentsSlow)
+	router.Get("/count_amount", paymentHandler.CountAmount)
 	router.Get("/common-objects", commonGCSHandler.ListObjects)
 	router.Get("/admin/reconciliation-status", adminHandler.GetReconciliationStatus)
 
@@ -508,8 +519,9 @@ func runWorker(cfg *config.Config) {
 	cpuIterations := fetchFeatureFlagInt(cfg.ContosoCommonURL, "WorkerCPUIterations")
 	restCallsPerIteration := fetchFeatureFlagInt(cfg.ContosoCommonURL, "WorkerRESTCallsPerIteration")
 	sqlSleepInMs := fetchFeatureFlagInt(cfg.ContosoCommonURL, "SqlSleepInMs")
+	countAmountCallsPerIteration := 10 // fetchFeatureFlagInt(cfg.ContosoCommonURL, "CountAmountCallsPerIteration")
 
-	logging.Info("worker", fmt.Sprintf("Worker starting service=%s num_worker_objects=%d memory_mib=%d sleep_ms=%d cpu_iterations=%d rest_calls_per_iteration=%d sql_sleep_in_ms=%d", cfg.ServiceName, cfg.NumWorkerObjects, memoryMiB, sleepMs, cpuIterations, restCallsPerIteration, sqlSleepInMs), nil)
+	logging.Info("worker", fmt.Sprintf("Worker starting service=%s num_worker_objects=%d memory_mib=%d sleep_ms=%d cpu_iterations=%d rest_calls_per_iteration=%d sql_sleep_in_ms=%d count_amount_calls_per_iteration=%d", cfg.ServiceName, cfg.NumWorkerObjects, memoryMiB, sleepMs, cpuIterations, restCallsPerIteration, sqlSleepInMs, countAmountCallsPerIteration), nil)
 
 	workers := make([]*service.Worker, cfg.NumWorkerObjects)
 	for i := range workers {
@@ -519,9 +531,12 @@ func runWorker(cfg *config.Config) {
 
 	httpClient := &http.Client{Timeout: 2 * time.Second}
 	paymentsURL := fmt.Sprintf("%s/payments_slow?sleep_in_ms=%d", cfg.PaymentAppURL, sqlSleepInMs)
+	countAmountURL := fmt.Sprintf("%s/count_amount", cfg.PaymentAppURL)
 
 	var restSuccessCount, restFailureCount int
 	var restLastErr error
+	var countAmountSuccessCount, countAmountFailureCount int
+	var countAmountLastErr error
 	restLogTicker := time.NewTicker(time.Minute)
 	defer restLogTicker.Stop()
 
@@ -546,6 +561,17 @@ func runWorker(cfg *config.Config) {
 			restSuccessCount++
 		}
 
+		for i := 0; i < countAmountCallsPerIteration; i++ {
+			resp, err := httpClient.Get(countAmountURL)
+			if err != nil {
+				countAmountFailureCount++
+				countAmountLastErr = err
+				continue
+			}
+			resp.Body.Close()
+			countAmountSuccessCount++
+		}
+
 		select {
 		case <-restLogTicker.C:
 			fields := map[string]any{"success": restSuccessCount, "failure": restFailureCount}
@@ -555,6 +581,14 @@ func runWorker(cfg *config.Config) {
 			logging.Info("worker", fmt.Sprintf("GET /payments_slow stats success=%d failure=%d", restSuccessCount, restFailureCount), fields)
 			restSuccessCount, restFailureCount = 0, 0
 			restLastErr = nil
+
+			countAmountFields := map[string]any{"success": countAmountSuccessCount, "failure": countAmountFailureCount}
+			if countAmountLastErr != nil {
+				countAmountFields["last_err"] = countAmountLastErr.Error()
+			}
+			logging.Info("worker", fmt.Sprintf("GET /count_amount stats success=%d failure=%d", countAmountSuccessCount, countAmountFailureCount), countAmountFields)
+			countAmountSuccessCount, countAmountFailureCount = 0, 0
+			countAmountLastErr = nil
 		default:
 		}
 

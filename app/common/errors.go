@@ -6,11 +6,12 @@ import "fmt"
 type ErrorType string
 
 const (
-	ErrorTypeValidation ErrorType = "validation"
-	ErrorTypeNotFound   ErrorType = "not_found"
-	ErrorTypeDatabase   ErrorType = "database"
-	ErrorTypeProcessor  ErrorType = "processor"
-	ErrorTypeInternal   ErrorType = "internal"
+	ErrorTypeValidation        ErrorType = "validation"
+	ErrorTypeNotFound          ErrorType = "not_found"
+	ErrorTypeDatabase          ErrorType = "database"
+	ErrorTypeProcessor         ErrorType = "processor"
+	ErrorTypeInternal          ErrorType = "internal"
+	ErrorTypeServiceUnavailable ErrorType = "service_unavailable"
 )
 
 // Error represents a common-specific error
@@ -58,6 +59,14 @@ func NewProcessorError(message string, details string) *Error {
 		Type:    ErrorTypeProcessor,
 		Message: message,
 		Details: details,
+	}
+}
+
+// NewServiceUnavailableError creates a new service unavailable error
+func NewServiceUnavailableError(message string) *Error {
+	return &Error{
+		Type:    ErrorTypeServiceUnavailable,
+		Message: message,
 	}
 }
 

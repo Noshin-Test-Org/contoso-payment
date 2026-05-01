@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"sync/atomic"
 	"time"
 
 	"github.com/lib/pq"
@@ -12,7 +13,8 @@ import (
 
 // PaymentRepository handles payment database operations
 type PaymentRepository struct {
-	db *sql.DB
+	db            *sql.DB
+	perfTestReady atomic.Bool
 }
 
 // NewPaymentRepository creates a new payment repository
@@ -290,6 +292,64 @@ func (r *PaymentRepository) ListSlow(limit, offset int, sleepInMs int) ([]*commo
 	}
 
 	return payments, nil
+}
+
+// InitPerfTestData populates perf_test_data with seriesSize rows. Intended to be called
+// in a goroutine — sets perfTestReady once complete so CountAmount can serve requests.
+func (r *PaymentRepository) InitPerfTestData(seriesSize int) error {
+	if _, err := r.db.Exec(`
+		CREATE TABLE IF NOT EXISTS perf_test_data (
+			id       INTEGER PRIMARY KEY,
+			subtotal INTEGER NOT NULL,
+			total    INTEGER NOT NULL,
+			currency VARCHAR(3) NOT NULL
+		)`,
+	); err != nil {
+		return err
+	}
+
+	var count int64
+	if err := r.db.QueryRow(`SELECT COUNT(*) FROM perf_test_data`).Scan(&count); err != nil {
+		return err
+	}
+
+	if count == 0 {
+		if _, err := r.db.Exec(`
+			INSERT INTO perf_test_data (id, subtotal, total, currency)
+			SELECT
+				gs,
+				gs % 1000,
+				gs % 1000,
+				CASE gs % 3 WHEN 0 THEN 'USD' WHEN 1 THEN 'EUR' ELSE 'GBP' END
+			FROM generate_series(1, $1) AS gs
+			ON CONFLICT (id) DO NOTHING
+		`, seriesSize); err != nil {
+			return err
+		}
+
+		// Create index after bulk insert for faster loading
+		if _, err := r.db.Exec(`CREATE INDEX IF NOT EXISTS idx_perf_subtotal ON perf_test_data (subtotal)`); err != nil {
+			return err
+		}
+	}
+
+	r.perfTestReady.Store(true)
+	return nil
+}
+
+func (r *PaymentRepository) CountAmount() (map[string]any, error) {
+	if !r.perfTestReady.Load() {
+		return nil, common.NewServiceUnavailableError("perf test data not ready yet")
+	}
+
+	var matchCount int64
+	if err := r.db.QueryRow(`SELECT COUNT(*) FROM perf_test_data WHERE subtotal = 500`).Scan(&matchCount); err != nil {
+		return nil, common.NewDatabaseError("failed to run query", err.Error())
+	}
+
+	return map[string]any{
+		"match_count": matchCount,
+	}, nil
 }
 
 func (r *PaymentRepository) ListAll() ([]*common.Payment, error) {
