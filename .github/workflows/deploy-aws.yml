@@ -1,0 +1,62 @@
+name: Deploy to AWS
+
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: "Environment name"
+        required: true
+        default: "production"
+
+env:
+  AWS_REGION: us-east-1
+  APP_NAME: contoso-payment
+
+permissions:
+  id-token: write
+  contents: read
+
+jobs:
+  build-and-push:
+    name: Build & Push to ECR
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Login to ECR
+        id: ecr-login
+        uses: aws-actions/amazon-ecr-login@v2
+
+      - name: Build and push
+        working-directory: app
+        run: |
+          IMAGE="${{ steps.ecr-login.outputs.registry }}/${{ env.APP_NAME }}:${{ github.sha }}"
+          docker build --platform linux/amd64 -t "$IMAGE" -f Dockerfile .
+          docker push "$IMAGE"
+
+  deploy:
+    name: Rollout Restart
+    needs: build-and-push
+    runs-on: ubuntu-latest
+    steps:
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Update kubeconfig
+        run: aws eks update-kubeconfig --name ${{ env.APP_NAME }}-${{ inputs.environment }}-cluster --region ${{ env.AWS_REGION }}
+
+      - name: Rollout restart
+        run: |
+          for DEPLOY in ${{ env.APP_NAME }}-${{ inputs.environment }}-app ${{ env.APP_NAME }}-${{ inputs.environment }}-worker; do
+            kubectl rollout restart deployment/"$DEPLOY" -n ${{ env.APP_NAME }}
+            kubectl rollout status deployment/"$DEPLOY" -n ${{ env.APP_NAME }} --timeout=300s
+          done
