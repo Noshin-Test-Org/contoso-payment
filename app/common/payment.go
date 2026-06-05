@@ -74,7 +74,7 @@ type VerificationResult struct {
 
 // IsValid checks if the payment request is valid
 func (pr *PaymentRequest) IsValid() error {
-	if pr.Amount <= 0 {
+	if pr.Amount < 0 {
 		return NewValidationError("amount must be greater than 0")
 	}
 	if len(pr.Currency) != 3 {
